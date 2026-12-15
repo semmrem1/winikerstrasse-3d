@@ -6,6 +6,8 @@ Läuft direkt im Browser, ohne Build-Schritt.
 
 **Live:** https://semmrem1.github.io/winikerstrasse-3d/
 
+**Grundrisse:** https://semmrem1.github.io/winikerstrasse-3d/grundrisse.html (Situation 1:200, UG, EG, OG 1:100, druckbar als PDF)
+
 Direkt in ein Geschoss: `?v=ug`, `?v=eg`, `?v=og` oder `?v=haus`.
 
 ## Inhalt
@@ -35,4 +37,4 @@ Dann http://localhost:8000 öffnen.
 
 ## Technik
 
-Statisches HTML mit ES-Modulen und three.js (liegt unter `vendor/`, MIT-Lizenz). Daten in `src/data.js`, Szene in `src/main.js`.
+Statisches HTML mit ES-Modulen und three.js (liegt unter `vendor/`, MIT-Lizenz). Daten in `src/data.js`, Szene in `src/main.js`, Grundrisspläne (SVG aus denselben Daten) in `src/plans.js`.
