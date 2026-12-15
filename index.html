@@ -23,6 +23,14 @@
   .label.zone { background:var(--mauve); color:#fff; } .label.zone span { color:#f3e2cf; }
   .label.north { background:none; color:var(--mauve); font-size:14px; cursor:default; }
   .label.building { background:var(--ink); color:#fff; cursor:default; } .label.building span { color:#e8d9c8; }
+  .label i { display:block; font-style:normal; font-size:9.5px; letter-spacing:.08em; text-transform:uppercase; opacity:.85; }
+  .label.eltern { background:#8a5a3c; color:#fff; } .label.eltern span { color:#f3dcc8; }
+  .label.kinder { background:#3f6f8a; color:#fff; } .label.kinder span { color:#d5e8f2; }
+  .chip.eltern { border-color:#c9a184; background:#f8eee6; } .chip.kinder { border-color:#9cc0d4; background:#eaf3f8; }
+  .chip.eltern.on { background:#8a5a3c; border-color:#8a5a3c; } .chip.kinder.on { background:#3f6f8a; border-color:#3f6f8a; }
+  .legend { display:flex; gap:12px; font-size:12px; color:var(--muted); margin:8px 0 0; }
+  .legend span::before { content:""; display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  .legend .le::before { background:#8a5a3c; } .legend .lk::before { background:#3f6f8a; }
   .label.dim { background:var(--ink); color:#fff; font-size:11px; padding:1px 5px; border-radius:3px; cursor:default; font-variant-numeric:tabular-nums; }
 
   #panel { position:fixed; top:0; right:0; bottom:0; width:360px; background:var(--paper); border-left:1px solid var(--line);
@@ -141,6 +149,7 @@
       <button class="chip view" data-v="eg">EG</button>
       <button class="chip view" data-v="ug">UG</button>
     </div>
+    <div class="legend"><span class="le">Eltern-Suite</span><span class="lk">Kinder</span></div>
     <div id="chips"></div>
     <div id="groups"></div>
     <p class="note">Inoffizielle Machbarkeitsstudie, kein Projekt und kein Angebot des Anbieters. Parzellenform aus dem Katasterplan (B3568) abgegriffen und auf 382 m² kalibriert, Ausrichtung Norden oben gemäss Plan.
@@ -152,6 +161,6 @@
       <a href="https://www.homegate.ch/kaufen/4003633099" rel="noopener">Homegate 4003633099</a></p>
   </div>
 </aside>
-<script type="module" src="./src/main.js?v=2"></script>
+<script type="module" src="./src/main.js?v=3"></script>
 </body>
 </html>

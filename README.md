@@ -13,6 +13,8 @@ Direkt in ein Geschoss: `?v=ug`, `?v=eg`, `?v=og` oder `?v=haus`.
 - Parzelle B3568 in der Form gemäss Katasterplan, mit Grenzpunkten, Baubereich (Grenzabstand) und Massen
 - Nahe Umgebung: Winikerstrasse mit Trottoir und Zone 30, Fussweg im Süden, angrenzende Nachbarhäuser (Grundriss gemäss Plan bzw. Luftbild, Dächer und Höhen schematisch)
 - Haus 9.60 x 9.00 m, Untergeschoss, Erdgeschoss und Obergeschoss einzeln abhebbar, Räume anklickbar mit Flächen
+- U-Treppe mit Podest vom UG bis ins OG (gleichläufig übereinander), Entrée mit Garderobe, kompaktes Büro
+- OG: Eltern-Suite (Schlafen, Ankleide, Bad en suite) und zwei Kinderzimmer mit Kinderbad, farbig markiert
 - Umgebung: Carport, Zugang, Container- und Veloplatz, Sitzplatz, Rasen, Hochbeete, Hecke
 - Kennzahlen aus der Geometrie: anrechenbare Fläche und Ausnützungsziffer, Nettoflächen, Gebäudevolumen, grobe Kosten
 - Sonnenstand für Uster mit Monatswahl und Regler für die Tageszeit

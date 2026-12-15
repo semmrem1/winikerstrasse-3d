@@ -47,70 +47,77 @@ export const Y_EG = 0;
 export const Y_OG = H_EG + SLAB;      // 2.85
 export const Y_ROOF = Y_OG + H_OG;    // 5.40 (Unterkante Dachdecke)
 
-// Raster im Grundriss: West 4.35-7.65 | Treppe 7.80-9.10 | Ost 9.25-13.25 ; Nord 5.35-9.10 | Süd 9.25-13.65
-const STAIR = R(7.8, 9.1, 5.35, 9.1);
+// Raster im Grundriss (Innenmass 8.90 x 8.30 m):
+//   x: West 4.35-6.75 | Treppe 6.90-9.30 | Ost 9.45-13.25      (x = entlang der Strasse, x0 = Norden)
+//   z: Strassenseite 5.35-8.35 | Gang 8.50-9.70 | Gartenseite 9.85-13.65
+// U-Treppe mit Podest (2.40 x 3.00 m): UG->EG und EG->OG liegen gleichläufig übereinander,
+// Antritt und Austritt beide auf der Gangseite (z = 8.35). 2 Läufe à 8 Steigungen, Podest auf der Strassenseite.
+export const CORE = R(6.9, 9.3, 5.35, 8.35);
+export const STAIR = { flightW: R(6.92, 8.03, 6.6, 8.35), flightE: R(8.17, 9.28, 6.6, 8.35), landing: R(6.9, 9.3, 5.35, 6.6), wall: R(8.05, 8.15, 6.6, 8.35) };
 
-// Räume pro Geschoss. floor: Bodenbelag; count: zählt als Zimmer (Schweizer Zählweise)
+// Räume pro Geschoss. floor: Bodenbelag; count: zählt als Zimmer (Schweizer Zählweise); suite: Zuordnung Eltern/Kinder
 export const levels = [
   {
     key: 'ug', name: 'Untergeschoss', short: 'UG', y: Y_UG, h: H_UG,
     rooms: [
-      { id: 'keller', name: 'Keller / Vorrat', floor: 'beton', rects: [R(4.35, 7.65, 5.35, 9.1)], note: 'Regale, Vorrat, Velo- und Sportgeräte' },
-      { id: 'treppeUG', name: 'Treppe', floor: 'beton', stair: 'n', rects: [STAIR], note: 'Gegenläufig unter der Treppe ins OG' },
-      { id: 'waschen', name: 'Waschen / Trocknen', floor: 'platten', rects: [R(9.25, 13.25, 5.35, 9.1)], note: 'Waschturm, Tumbler, Ausguss, Trocknungsleine' },
-      { id: 'hobby', name: 'Hobby / Gäste', floor: 'parkett', rects: [R(4.35, 9.1, 9.25, 13.65)], note: 'Mit Lichtschacht nach Süden, als Fitness, Gäste oder Homeoffice nutzbar (nicht anrechenbar)' },
-      { id: 'technik', name: 'Technik', floor: 'beton', rects: [R(9.25, 13.25, 9.25, 13.65)], note: 'Wärmepumpe (Sole/Wasser oder Luft/Wasser), Speicher, Elektro, Lüftung' },
+      { id: 'keller', name: 'Keller / Vorrat', floor: 'beton', rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Regale, Vorrat, Lichtschacht nach Norden' },
+      { id: 'treppeUG', name: 'Treppe', floor: 'beton', stair: true, rects: [CORE], note: 'U-Treppe ins EG, Antritt vom Vorraum' },
+      { id: 'waschen', name: 'Waschen / Trocknen', floor: 'platten', rects: [R(9.45, 13.25, 5.35, 8.35)], note: 'Waschturm, Tumbler, Ausguss, Trocknungsleinen, Lichtschacht' },
+      { id: 'vorraum', name: 'Vorraum', floor: 'beton', rects: [R(4.35, 13.25, 8.5, 9.7)], note: 'Erschliesst alle Kellerräume' },
+      { id: 'hobby', name: 'Hobby / Gäste', floor: 'parkett', rects: [R(4.35, 9.1, 9.85, 13.65)], note: 'Mit Lichtschacht zum Garten, als Fitness, Gäste oder Homeoffice nutzbar (nicht anrechenbar)' },
+      { id: 'technik', name: 'Technik', floor: 'beton', rects: [R(9.25, 13.25, 9.85, 13.65)], note: 'Wärmepumpe, Speicher, Elektro, Lüftung' },
     ],
-    openings: [R(7.65, 7.8, 6.0, 7.0), R(9.1, 9.25, 6.0, 7.0), R(7.85, 8.85, 9.1, 9.25), R(9.1, 9.25, 11.0, 12.0)],
-    windows: [['s', 5.2, 7.4], ['n', 10.2, 12.2]],   // Lichtschächte
+    openings: [R(5.2, 6.1, 8.35, 8.5), R(6.9, 9.3, 8.35, 8.5), R(10.0, 10.9, 8.35, 8.5), R(6.0, 6.9, 9.7, 9.85), R(10.0, 10.9, 9.7, 9.85)],
+    windows: [['w', 6.0, 7.6], ['e', 6.0, 7.6], ['s', 5.2, 7.4]],   // Lichtschächte
   },
   {
     key: 'eg', name: 'Erdgeschoss', short: 'EG', y: Y_EG, h: H_EG,
     rooms: [
-      { id: 'zimmerEG', name: 'Zimmer / Büro', floor: 'parkett', count: 1, rects: [R(4.35, 7.65, 5.35, 9.1)], note: 'Homeoffice oder Gästezimmer, Fenster nach Westen und Norden' },
-      { id: 'treppeEG', name: 'Treppe', floor: 'parkett', stair: 's', rects: [STAIR], note: 'Gerade Treppe ins OG, 16 Stufen' },
-      { id: 'entree', name: 'Entrée', floor: 'platten', rects: [R(9.25, 11.3, 5.35, 9.1)], note: 'Hauseingang von der Strasse, Garderobe' },
-      { id: 'dusche', name: 'Dusche / WC', floor: 'nass', rects: [R(11.45, 13.25, 5.35, 7.5)], note: 'Dusche, Lavabo, WC' },
-      { id: 'reduit', name: 'Reduit', floor: 'platten', rects: [R(11.45, 13.25, 7.65, 9.1)], note: 'Abstellraum, Staubsauger, Vorräte' },
-      { id: 'wohnen', name: 'Wohnen / Essen / Kochen', floor: 'parkett', count: 1.5, rects: [R(4.35, 13.25, 9.25, 13.65)], note: 'Offener Raum über die ganze Hausbreite, Glasfront zum Sitzplatz und Garten im Süden' },
+      { id: 'buero', name: 'Büro', floor: 'parkett', count: 1, rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Kompaktes Homeoffice, Fenster nach Norden und zur Strasse' },
+      { id: 'treppeEG', name: 'Treppe', floor: 'parkett', stair: true, open: true, rects: [CORE], note: 'U-Treppe: hoch ins OG (westlicher Lauf), Ankunft aus dem UG (östlicher Lauf)' },
+      { id: 'entree', name: 'Entrée / Garderobe', floor: 'platten', rects: [R(9.45, 11.85, 5.35, 8.35)], note: 'Hauseingang von der Strasse, Garderobenschrank 2.60 m mit Sitzbank und Spiegel' },
+      { id: 'dusche', name: 'Dusche / WC', floor: 'nass', rects: [R(12.0, 13.25, 5.35, 8.35)], note: 'Gäste-WC mit Dusche, direkt beim Eingang' },
+      { id: 'wohnen', name: 'Wohnen / Essen / Kochen', floor: 'parkett', count: 1.5, rects: [R(4.35, 13.25, 8.5, 13.65)], note: 'Offener Raum über die ganze Hausbreite, Treppe offen zum Raum, Glasfront zum Sitzplatz und Garten' },
     ],
     openings: [
-      R(9.1, 9.25, 5.45, 6.35),    // Entrée -> Treppe
-      R(9.6, 10.8, 9.1, 9.25),     // Entrée -> Wohnen
-      R(11.3, 11.45, 5.8, 6.6),    // Entrée -> Dusche
-      R(11.3, 11.45, 8.0, 8.8),    // Entrée -> Reduit
-      R(6.7, 7.55, 9.1, 9.25),     // Wohnen -> Zimmer
+      R(5.2, 6.1, 8.35, 8.5),      // Büro -> Wohnen
+      R(6.9, 9.3, 8.35, 8.5),      // Treppe offen zum Wohnen
+      R(9.7, 11.6, 8.35, 8.5),     // Entrée -> Wohnen
+      R(11.85, 12.0, 7.3, 8.1),    // Entrée -> Dusche/WC
     ],
-    windows: [['w', 6.0, 8.2], ['n', 4.9, 6.9], ['n', 12.0, 12.9], ['s', 4.6, 8.6], ['s', 9.0, 13.0], ['w', 10.0, 13.0], ['e', 10.4, 12.9]],
-    door: ['n', 9.75, 10.85],
+    windows: [['w', 6.0, 7.8], ['n', 4.9, 6.3], ['e', 6.3, 7.3], ['s', 4.6, 8.6], ['s', 9.0, 13.0], ['w', 9.6, 13.2], ['e', 11.9, 13.3]],
+    door: ['n', 10.4, 11.5],
   },
   {
     key: 'og', name: 'Obergeschoss', short: 'OG', y: Y_OG, h: H_OG,
     rooms: [
-      { id: 'kind1', name: 'Kind 1', floor: 'parkett', count: 1, rects: [R(4.35, 7.65, 5.35, 9.1)], note: 'Fenster nach Westen und Norden, Einbauschrank' },
-      { id: 'treppeOG', name: 'Treppenauge', floor: 'parkett', void: true, rects: [STAIR], note: 'Ankunft der Treppe im Korridor' },
-      { id: 'bad', name: 'Bad', floor: 'nass', rects: [R(9.25, 12.0, 5.35, 9.1)], note: 'Badewanne, Dusche, Doppellavabo, WC' },
-      { id: 'ankleide', name: 'Ankleide', floor: 'parkett', rects: [R(12.15, 13.25, 5.35, 9.1)], note: 'Schrankraum für das Elternzimmer' },
-      { id: 'korridor', name: 'Korridor', floor: 'parkett', rects: [R(4.35, 13.25, 9.25, 10.45)], note: 'Erschliesst alle Zimmer, Bad und Ankleide' },
-      { id: 'eltern', name: 'Eltern', floor: 'parkett', count: 1, rects: [R(4.35, 9.1, 10.6, 13.65)], note: 'Fenster nach Süden und Westen' },
-      { id: 'kind2', name: 'Kind 2', floor: 'parkett', count: 1, rects: [R(9.25, 13.25, 10.6, 13.65)], note: 'Fenster nach Süden und Osten' },
+      { id: 'badEltern', name: 'Bad Eltern', suite: 'eltern', floor: 'nass', rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Bad en suite: Badewanne, Dusche, Doppellavabo, WC, nur über die Ankleide erreichbar' },
+      { id: 'treppeOG', name: 'Treppenauge', void: true, rects: [CORE], note: 'Ankunft der Treppe im Korridor' },
+      { id: 'kind1', name: 'Kind 1', suite: 'kinder', floor: 'parkett', count: 1, rects: [R(9.45, 13.25, 5.35, 8.35)], note: 'Fenster zur Strasse und nach Süden, Einbauschrank, Pult' },
+      { id: 'ankleide', name: 'Ankleide', suite: 'eltern', floor: 'parkett', rects: [R(4.35, 6.75, 8.5, 9.7)], note: 'Begehbarer Schrank zwischen Schlafzimmer und Bad' },
+      { id: 'korridor', name: 'Korridor', floor: 'parkett', rects: [R(6.9, 13.25, 8.5, 9.7)], note: 'Erschliesst Eltern-Suite, beide Kinderzimmer und das Kinderbad' },
+      { id: 'eltern', name: 'Eltern', suite: 'eltern', floor: 'parkett', count: 1, rects: [R(4.35, 8.6, 9.85, 13.65)], note: 'Eltern-Suite: Schlafen zum Garten, Ankleide und Bad en suite' },
+      { id: 'badKinder', name: 'Bad Kinder', suite: 'kinder', floor: 'nass', rects: [R(8.75, 10.4, 9.85, 13.65)], note: 'Dusche, Lavabo, WC für die Kinderzimmer' },
+      { id: 'kind2', name: 'Kind 2', suite: 'kinder', floor: 'parkett', count: 1, rects: [R(10.55, 13.25, 9.85, 13.65)], note: 'Fenster zum Garten und nach Süden, Einbauschrank, Pult' },
     ],
     openings: [
-      R(7.8, 9.1, 9.1, 9.25),      // Treppe -> Korridor
-      R(5.6, 6.5, 9.1, 9.25),      // Korridor -> Kind 1
-      R(10.2, 11.0, 9.1, 9.25),    // Korridor -> Bad
-      R(12.3, 13.1, 9.1, 9.25),    // Korridor -> Ankleide
-      R(6.0, 6.9, 10.45, 10.6),    // Korridor -> Eltern
-      R(10.0, 10.9, 10.45, 10.6),  // Korridor -> Kind 2
+      R(6.9, 9.3, 8.35, 8.5),      // Treppe -> Korridor
+      R(5.0, 5.9, 8.35, 8.5),      // Ankleide -> Bad Eltern
+      R(5.0, 6.0, 9.7, 9.85),      // Ankleide -> Eltern
+      R(7.3, 8.2, 9.7, 9.85),      // Korridor -> Eltern
+      R(10.0, 10.9, 8.35, 8.5),    // Korridor -> Kind 1
+      R(9.0, 9.8, 9.7, 9.85),      // Korridor -> Bad Kinder
+      R(11.2, 12.1, 9.7, 9.85),    // Korridor -> Kind 2
     ],
-    windows: [['w', 6.0, 8.2], ['n', 5.0, 6.8], ['n', 9.8, 11.4], ['s', 5.2, 8.0], ['s', 9.8, 12.6], ['w', 11.0, 12.8], ['e', 11.0, 12.8]],
+    windows: [['n', 5.0, 6.2], ['w', 6.4, 7.6], ['w', 8.75, 9.45], ['s', 4.8, 8.4], ['w', 10.4, 13.0], ['n', 10.2, 12.4], ['e', 6.0, 7.8],
+      ['s', 9.1, 10.0], ['s', 11.0, 12.9], ['e', 10.4, 13.0]],
   },
 ];
 
 // Umgebung (Terrain auf Kote 0), Hausraster
 export const site = {
   parking: R(0.4, 5.6, 0.4, 4.9),        // 2 Abstellplätze, Carport an der Strasse
-  path: R(9.6, 11.0, 0.2, 5.0),          // Zugang zur Haustür
+  path: R(10.2, 11.7, 0.2, 5.0),         // Zugang zur Haustür
   bins: R(14.2, 17.4, 0.6, 2.6),         // Container- und Veloplatz
   terrace: R(4.6, 12.4, 14.0, 17.2),     // Sitzplatz vor Wohnen (Westen)
   beet: R(1.2, 4.4, 18.0, 21.2),         // Hochbeete im spitzen Gartenteil
@@ -158,7 +165,7 @@ export const facts = {
       ['Bei W2/30', 'nur 114.6 m², ein OG wäre so nicht möglich'],
     ] },
     { titel: 'Haus im Modell', zeilen: [
-      ['Grundmass', '9.60 x 9.00 m'], ['Zimmer', '5.5 (4 Zimmer, Wohnen/Essen, Küche)'], ['Nettofläche EG + OG', 'NET_LIVING'],
+      ['Grundmass', '9.60 x 9.00 m'], ['Zimmer', '5.5 (Büro, Eltern, 2 Kinder, Wohnen/Essen, Küche)'], ['Eltern-Suite', 'Schlafen, Ankleide, Bad en suite'], ['Kinder', '2 Zimmer mit eigenem Bad'], ['Treppe', 'U-Treppe mit Podest, UG bis OG'], ['Nettofläche EG + OG', 'NET_LIVING'],
       ['Untergeschoss', 'NET_UG'], ['Gebäudevolumen', 'VOLUME'], ['Dach', 'Flachdach begrünt, PV'],
       ['Parkierung', '2 Plätze unter Carport'],
     ] },
