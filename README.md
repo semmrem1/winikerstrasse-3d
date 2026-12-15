@@ -1,0 +1,35 @@
+# Bauland Winikerstrasse, Uster: EFH 5.5 Zimmer in 3D
+
+Interaktive 3D-Machbarkeitsstudie für die 382-m²-Parzelle an der Winikerstrasse, 8610 Uster (Homegate-Inserat 4003633099, CHF 1'250'000):
+Einfamilienhaus mit 5.5 Zimmern, Untergeschoss, Carport mit 2 Plätzen und Garten.
+Läuft direkt im Browser, ohne Build-Schritt.
+
+**Live:** https://semmrem1.github.io/winikerstrasse-3d/
+
+Direkt in ein Geschoss: `?v=ug`, `?v=eg`, `?v=og` oder `?v=haus`.
+
+## Inhalt
+
+- Parzelle mit Grenze, Baubereich (Grenzabstand), Strasse, Nachbarhäusern und Massen
+- Haus 9.60 x 9.00 m, Untergeschoss, Erdgeschoss und Obergeschoss einzeln abhebbar, Räume anklickbar mit Flächen
+- Umgebung: Carport, Zugang, Container- und Veloplatz, Sitzplatz, Rasen, Hochbeete, Hecke
+- Kennzahlen aus der Geometrie: anrechenbare Fläche und Ausnützungsziffer, Nettoflächen, Gebäudevolumen, grobe Kosten
+- Sonnenstand für Uster mit Monatswahl und Regler für die Tageszeit
+
+## Annahmen
+
+Bekannt sind nur Fläche, Preis und Erschliessung gemäss Inserat. Form der Parzelle (18.50 x 20.65 m), Strasse im Norden,
+Zone W2/40 (AZ 40 %, 2 Vollgeschosse), Grenzabstand 4.0 m, Grundriss und Möblierung sind Annahmen. Kosten grob mit
+CHF 900 bis 1'150 pro m³ (BKP 2) plus Umgebung, Nebenkosten und Reserve. Ohne Gewähr.
+
+## Lokal starten
+
+```
+python3 -m http.server 8000
+```
+
+Dann http://localhost:8000 öffnen.
+
+## Technik
+
+Statisches HTML mit ES-Modulen und three.js (liegt unter `vendor/`, MIT-Lizenz). Daten in `src/data.js`, Szene in `src/main.js`.
