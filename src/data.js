@@ -60,32 +60,33 @@ export const levels = [
   {
     key: 'ug', name: 'Untergeschoss', short: 'UG', y: Y_UG, h: H_UG,
     rooms: [
-      { id: 'keller', name: 'Keller / Vorrat', floor: 'beton', rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Regale, Vorrat, Lichtschacht nach Norden' },
+      { id: 'keller', name: 'Keller / Vorrat', floor: 'beton', rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Regale und Vorrat' },
       { id: 'treppeUG', name: 'Treppe', floor: 'beton', stair: true, rects: [CORE], note: 'U-Treppe ins EG, Antritt vom Vorraum' },
-      { id: 'waschen', name: 'Waschen / Trocknen', floor: 'platten', rects: [R(9.45, 13.25, 5.35, 8.35)], note: 'Waschturm, Tumbler, Ausguss, Trocknungsleinen, Lichtschacht' },
-      { id: 'vorraum', name: 'Vorraum', floor: 'beton', rects: [R(4.35, 13.25, 8.5, 9.7)], note: 'Erschliesst alle Kellerräume' },
-      { id: 'hobby', name: 'Hobby / Gäste', floor: 'parkett', rects: [R(4.35, 9.1, 9.85, 13.65)], note: 'Mit Lichtschacht zum Garten, als Fitness, Gäste oder Homeoffice nutzbar (nicht anrechenbar)' },
-      { id: 'technik', name: 'Technik', floor: 'beton', rects: [R(9.25, 13.25, 9.85, 13.65)], note: 'Wärmepumpe, Speicher, Elektro, Lüftung' },
+      { id: 'waschen', name: 'Waschen / Trocknen', floor: 'platten', rects: [R(9.45, 13.25, 5.35, 8.35)], note: 'Waschturm, Tumbler, Ausguss, Trocknungsleinen, Lichtschacht nach Süden' },
+      { id: 'vorraum', name: 'Vorraum', floor: 'beton', rects: [R(4.35, 13.25, 8.5, 9.7)], note: 'Erschliesst alle Räume im UG' },
+      { id: 'bueroUG', name: 'Büro', floor: 'parkett', count: 1, rects: [R(4.35, 8.0, 9.85, 13.65)], note: 'Homeoffice mit grossem Lichtschacht auf der Nordseite (Fenster 2.90 x 0.80 m), ruhig und vom Wohnbereich getrennt' },
+      { id: 'hobby', name: 'Hobby / Gäste', floor: 'parkett', rects: [R(8.15, 10.9, 9.85, 13.65)], note: 'Gästezimmer oder Fitness, Lichtschacht zum Garten' },
+      { id: 'technik', name: 'Technik', floor: 'beton', rects: [R(11.05, 13.25, 9.85, 13.65)], note: 'Wärmepumpe, Speicher, Elektro, Lüftung' },
     ],
-    openings: [R(5.2, 6.1, 8.35, 8.5), R(6.9, 9.3, 8.35, 8.5), R(10.0, 10.9, 8.35, 8.5), R(6.0, 6.9, 9.7, 9.85), R(10.0, 10.9, 9.7, 9.85)],
-    windows: [['w', 6.0, 7.6], ['e', 6.0, 7.6], ['s', 5.2, 7.4]],   // Lichtschächte
+    openings: [R(5.2, 6.1, 8.35, 8.5), R(6.9, 9.3, 8.35, 8.5), R(10.0, 10.9, 8.35, 8.5), R(6.5, 7.4, 9.7, 9.85), R(9.2, 10.0, 9.7, 9.85), R(11.6, 12.4, 9.7, 9.85)],
+    windows: [['w', 10.3, 13.2], ['e', 6.0, 7.6], ['s', 8.6, 10.4]],   // Lichtschächte: Büro Nord, Waschen Süd, Hobby Garten
   },
   {
     key: 'eg', name: 'Erdgeschoss', short: 'EG', y: Y_EG, h: H_EG,
     rooms: [
-      { id: 'buero', name: 'Büro', floor: 'parkett', count: 1, rects: [R(4.35, 6.75, 5.35, 8.35)], note: 'Kompaktes Homeoffice, Fenster nach Norden und zur Strasse' },
       { id: 'treppeEG', name: 'Treppe', floor: 'parkett', stair: true, open: true, rects: [CORE], note: 'U-Treppe: hoch ins OG (westlicher Lauf), Ankunft aus dem UG (östlicher Lauf)' },
-      { id: 'entree', name: 'Entrée / Garderobe', floor: 'platten', rects: [R(9.45, 11.85, 5.35, 8.35)], note: 'Hauseingang von der Strasse, Garderobenschrank 2.60 m mit Sitzbank und Spiegel' },
-      { id: 'dusche', name: 'Dusche / WC', floor: 'nass', rects: [R(12.0, 13.25, 5.35, 8.35)], note: 'Gäste-WC mit Dusche, direkt beim Eingang' },
-      { id: 'wohnen', name: 'Wohnen / Essen / Kochen', floor: 'parkett', count: 1.5, rects: [R(4.35, 13.25, 8.5, 13.65)], note: 'Offener Raum über die ganze Hausbreite, Treppe offen zum Raum, Glasfront zum Sitzplatz und Garten' },
+      { id: 'entree', name: 'Entrée / Garderobe', floor: 'platten', rects: [R(9.45, 11.85, 5.35, 8.35)], note: 'Hauseingang von der Strasse, Garderobenschrank mit Sitzbank und Spiegel' },
+      { id: 'wc', name: 'Gäste-WC', floor: 'nass', rects: [R(12.0, 13.25, 5.35, 6.8)], note: 'WC mit Handwaschbecken, direkt beim Eingang' },
+      { id: 'reduit', name: 'Reduit', floor: 'platten', rects: [R(12.0, 13.25, 6.95, 8.35)], note: 'Vorratsraum, direkt von der Küche erreichbar' },
+      { id: 'wohnen', name: 'Wohnen / Essen / Kochen', floor: 'parkett', count: 1.5, rects: [R(4.35, 13.25, 8.5, 13.65), R(4.35, 6.75, 5.35, 8.5)], note: 'Alles offen: Küche mit Kochinsel 2.10 m, Esstisch direkt davor, Wohnzimmer mit Ecksofa und Sessel, Leseecke, Glasfront zum Garten' },
     ],
     openings: [
-      R(5.2, 6.1, 8.35, 8.5),      // Büro -> Wohnen
       R(6.9, 9.3, 8.35, 8.5),      // Treppe offen zum Wohnen
       R(9.7, 11.6, 8.35, 8.5),     // Entrée -> Wohnen
-      R(11.85, 12.0, 7.3, 8.1),    // Entrée -> Dusche/WC
+      R(11.85, 12.0, 5.6, 6.4),    // Entrée -> Gäste-WC
+      R(12.1, 12.8, 8.35, 8.5),    // Küche -> Reduit
     ],
-    windows: [['w', 6.0, 7.8], ['n', 4.9, 6.3], ['e', 6.3, 7.3], ['s', 4.6, 8.6], ['s', 9.0, 13.0], ['w', 9.6, 13.2], ['e', 11.9, 13.3]],
+    windows: [['w', 6.0, 7.8], ['n', 4.9, 6.3], ['e', 5.8, 6.4], ['s', 4.6, 8.6], ['s', 9.0, 13.0], ['w', 9.6, 13.2], ['e', 12.3, 13.3]],
     door: ['n', 10.4, 11.5],
   },
   {
@@ -165,8 +166,8 @@ export const facts = {
       ['Bei W2/30', 'nur 114.6 m², ein OG wäre so nicht möglich'],
     ] },
     { titel: 'Haus im Modell', zeilen: [
-      ['Grundmass', '9.60 x 9.00 m'], ['Zimmer', '5.5 (Büro, Eltern, 2 Kinder, Wohnen/Essen, Küche)'], ['Eltern-Suite', 'Schlafen, Ankleide, Bad en suite'], ['Kinder', '2 Zimmer mit eigenem Bad'], ['Treppe', 'U-Treppe mit Podest, UG bis OG'], ['Nettofläche EG + OG', 'NET_LIVING'],
-      ['Untergeschoss', 'NET_UG'], ['Gebäudevolumen', 'VOLUME'], ['Dach', 'Flachdach begrünt, PV'],
+      ['Grundmass', '9.60 x 9.00 m'], ['Zimmer', '5.5 (Eltern, 2 Kinder, Wohnen/Essen, Küche, Büro im UG)'], ['Eltern-Suite', 'Schlafen, Ankleide, Bad en suite'], ['Kinder', '2 Zimmer mit eigenem Bad'], ['Treppe', 'U-Treppe mit Podest, UG bis OG'], ['Nettofläche EG + OG', 'NET_LIVING'],
+      ['Untergeschoss', 'NET_UG'], ['Büro im UG', 'Lichtschacht Nord, Fenster 2.90 x 0.80 m'], ['Gebäudevolumen', 'VOLUME'], ['Dach', 'Flachdach begrünt, PV'],
       ['Parkierung', '2 Plätze unter Carport'],
     ] },
     { titel: 'Kosten grob', zeilen: [
