@@ -1,7 +1,7 @@
 // Grundrisspläne UG, EG, OG (1:100) und Situationsplan (1:200) als SVG, aus denselben Daten wie das 3D-Modell.
 import {
   R, P, dirP, NORTH_L, PARCEL_POLY, PLAN, roads, neighbours, neighboursL, HOUSE, INNER, CORE, STAIR, Y_UG, Y_OG, levels, site, ZONE,
-} from './data.js?v=4';
+} from './data.js?v=5';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -37,14 +37,13 @@ const furniture = {
     F(8.25, 10.2, 12.85, 13.6, 'sofaS'), F(12.25, 13.15, 12.5, 13.5, 'wp'), F(11.17, 11.83, 12.87, 13.53, 'tank'),
     F(11.05, 11.2, 10.4, 11.4), F(11.6, 12.6, 9.9, 10.2)],
   eg: [F(9.45, 10.05, 5.5, 7.3, 'wardrobe'), F(9.45, 9.9, 7.35, 8.25), F(12.7, 13.25, 5.96, 6.34, 'wcW'), F(12.3, 12.75, 5.35, 5.7, 'sink'),
-    F(12.85, 13.25, 7.0, 8.3, 'shelf'), F(12.0, 12.8, 6.95, 7.3, 'shelf'),
-    F(12.65, 13.25, 9.0, 12.1, 'kitchen'), F(10.3, 11.4, 9.2, 11.3, 'island'), F(10.3, 11.4, 11.5, 13.35, 'table6'),
-    F(4.6, 7.6, 10.0, 10.95, 'sofaL1'), F(4.6, 5.55, 10.95, 12.9, 'sofaL2'), F(6.0, 7.1, 11.5, 12.5), F(8.3, 9.1, 11.6, 12.4, 'chairE'),
-    F(6.25, 6.75, 5.5, 8.2, 'shelf'), F(4.6, 5.4, 6.3, 7.1, 'chair')],
-  og: [F(4.4, 6.1, 5.4, 6.15, 'tub'), F(4.35, 5.35, 7.2, 8.35, 'shower'), F(6.25, 6.75, 6.3, 7.7, 'sink2'), F(5.76, 6.14, 6.75, 7.3, 'wcN'),
+    F(12.85, 13.25, 7.15, 8.3, 'shelf'), F(4.35, 4.8, 5.5, 6.9, 'shelf'), F(6.3, 6.75, 5.5, 6.9, 'shelf'),
+    F(4.35, 4.95, 7.1, 8.5, 'tall'), F(6.15, 6.75, 7.1, 8.35, 'tall'), F(4.35, 4.95, 8.5, 11.5, 'kitchenN'), F(6.05, 7.15, 9.5, 11.7, 'island'),
+    F(7.95, 10.35, 10.9, 11.9, 'table8'), F(10.9, 13.2, 9.9, 10.85, 'sofaS0'), F(11.5, 12.6, 11.3, 12.0), F(11.0, 11.8, 12.5, 13.3, 'chairS'), F(12.3, 13.1, 12.5, 13.3, 'chairS')],
+  og: [F(4.35, 5.35, 5.35, 7.05, 'shower'), F(6.25, 6.75, 6.3, 7.7, 'sink2'), F(5.76, 6.14, 5.35, 5.9, 'wcN'),
     F(6.15, 6.75, 8.5, 9.7, 'wardrobe'), F(6.5, 8.6, 10.85, 12.65, 'bedE'), F(8.15, 8.6, 10.35, 10.77), F(8.15, 8.6, 12.75, 13.17), F(4.4, 4.85, 10.6, 12.4),
     F(12.25, 13.25, 6.25, 8.25, 'bedN'), F(10.2, 11.6, 5.35, 5.95), F(9.45, 10.05, 5.9, 8.2, 'wardrobe'),
-    F(8.75, 10.4, 12.59, 13.65, 'shower'), F(8.75, 9.2, 10.4, 11.1, 'sink'), F(9.85, 10.4, 11.41, 11.79, 'wcW'),
+    F(8.75, 9.5, 11.95, 13.65, 'tub'), F(8.75, 9.2, 10.4, 11.1, 'sink'), F(9.85, 10.4, 11.41, 11.79, 'wcW'),
     F(12.25, 13.25, 10.95, 12.95, 'bedN'), F(10.7, 12.1, 13.05, 13.65), F(10.55, 11.15, 10.0, 11.8, 'wardrobe')],
 };
 
@@ -70,13 +69,18 @@ function drawFurniture(g, m, list) {
     }
     if (q.t === 'island') {
       for (const dx of [-0.2, 0.2]) for (const dz of [-0.2, 0.2]) {
-        const [cx, cy] = m.p((q.x0 + q.x1) / 2 + dx, 10.25 + dz); el('circle', { cx, cy, r: 0.9, ...st }, g);
+        const [cx, cy] = m.p((q.x0 + q.x1) / 2 + dx, (q.z0 + q.z1) / 2 + dz); el('circle', { cx, cy, r: 0.9, ...st }, g);
       }
     }
     if (q.t === 'table6') {
       for (const z of [11.85, 12.45, 13.05]) for (const x of [q.x0 - 0.22, q.x1 + 0.22]) el('rect', { ...m.rect(R(x - 0.21, x + 0.21, z - 0.21, z + 0.21)), ...st }, g);
     }
     if (q.t === 'sofaW') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
+    if (q.t === 'tall') { ln({ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z1 }); }
+    if (q.t === 'kitchenN') { const [cx, cy] = m.p((q.x0 + q.x1) / 2, 10.0); el('ellipse', { cx, cy, rx: 2.6, ry: 2.2, ...st }, g); }
+    if (q.t === 'table8') { for (const x of [8.25, 8.85, 9.45, 10.05]) for (const z of [10.66, 12.14]) el('rect', { ...m.rect(R(x - 0.21, x + 0.21, z - 0.21, z + 0.21)), ...st }, g); }
+    if (q.t === 'sofaS0') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
+    if (q.t === 'chairS') el('rect', { ...m.rect(R(q.x0, q.x1, q.z1 - 0.2, q.z1)), ...st }, g);
     if (q.t === 'sofaL1') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
     if (q.t === 'sofaL2') el('rect', { ...m.rect(R(q.x0, q.x0 + 0.2, q.z0, q.z1)), ...st }, g);
     if (q.t === 'chairE') el('rect', { ...m.rect(R(q.x1 - 0.2, q.x1, q.z0, q.z1)), ...st }, g);
@@ -228,7 +232,7 @@ function drawLevel(svg, L) {
     if (room.stair || room.void) continue;
     const c = centerOf(room.rects);
     let [x, y] = m.p(c.x, c.z);
-    if (room.id === 'wohnen') [x, y] = m.p(8.1, 10.0);
+    if (room.id === 'wohnen') [x, y] = m.p(10.5, 9.0);
     if (room.id === 'eltern') [x, y] = m.p(5.6, 11.6);
     if (room.id === 'entree') [x, y] = m.p(11.0, 6.9);
     if (room.id === 'korridor') [x, y] = m.p(11.8, 9.1);
@@ -236,7 +240,7 @@ function drawLevel(svg, L) {
     const a = areaOf(room.rects);
     const big = a > 6;
     if (room.suite) txt(g, x, y - (big ? 4.4 : 3.6), room.suite === 'eltern' ? 'ELTERN-SUITE' : 'KINDER', { 'font-size': 1.7, 'text-anchor': 'middle', fill: room.suite === 'eltern' ? '#8a5a3c' : '#3f6f8a', 'font-weight': 700, 'letter-spacing': 0.2 });
-    txt(g, x, y - 1, room.name, { 'font-size': big ? 2.9 : 2.3, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2e2629' });
+    txt(g, x, y - 1, room.name, { 'font-size': room.name.length > 16 ? 2.5 : big ? 2.9 : 2.3, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2e2629' });
     txt(g, x, y + 2.4, `${a.toFixed(1)} m²`, { 'font-size': big ? 2.4 : 2.0, 'text-anchor': 'middle', fill: '#2e2629' });
     txt(g, x, y + 4.8, FLOOR_NAME[room.floor] || '', { 'font-size': 1.7, 'text-anchor': 'middle', fill: '#8f857c' });
   }

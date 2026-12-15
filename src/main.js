@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './../vendor/OrbitControls.js';
 import {
   R, PARCEL, PARCEL_POLY, PLAN, P, dirP, NORTH_L, EAST_L, roads, neighbours, neighboursL, ZONE, HOUSE, INNER, CORE, STAIR, SLAB, Y_UG, Y_OG, Y_ROOF, levels, site, facts,
-} from './data.js?v=4';
+} from './data.js?v=5';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -529,7 +529,7 @@ function buildLevel(L) {
   const furn = new THREE.Group(); group.add(furn);
   const y = L.y, h = L.h, isUG = L.key === 'ug';
   const allRooms = L.rooms.flatMap((q) => q.rects);
-  const wins = L.windows.map(([f, a0, a1]) => ({ f, a0, a1, q: winRect(f, a0, a1) }));
+  const wins = L.windows.map(([f, a0, a1, mode]) => ({ f, a0, a1, mode, q: winRect(f, a0, a1) }));
   const door = L.door ? winRect(L.door[0], L.door[1], L.door[2]) : null;
   const stair = L.rooms.find((q) => q.stair || q.void);
   // Bodenplatte bzw. Decke darunter, mit Treppenauge
@@ -577,7 +577,7 @@ function buildLevel(L) {
   }
   // Fenster: Brüstung, Sturz, Glas, Rahmen
   for (const w of wins) {
-    const full = !isUG && L.key === 'eg' && (w.f === 's' || ((w.f === 'w' || w.f === 'e') && w.a0 >= 9.25));
+    const full = w.mode ? w.mode === 'full' : (!isUG && L.key === 'eg' && (w.f === 's' || ((w.f === 'w' || w.f === 'e') && w.a0 >= 9.25)));
     const sill = isUG ? h - 0.95 : full ? 0 : 0.9, top = isUG ? h - 0.15 : h - 0.25;
     const q = w.q, cap = [extMat, extMat, capMat, extMat, extMat, extMat];
     if (sill > 0) group.add(box(q, y, y + sill, cap));
@@ -673,38 +673,33 @@ function furnish(key, g, y) {
     part(g, 9.45, 9.9, 7.35, 8.25, y, y + 0.45, oak);
     part(g, 9.45, 9.48, 7.4, 8.2, y + 1.0, y + 2.0, mat(0xd4e3ea, { roughness: 0.05, metalness: 0.2 }));
     for (const z of [7.5, 7.75, 8.0]) part(g, 9.45, 9.55, z, z + 0.04, y + 1.7, y + 1.75, steel);
-    // Gäste-WC: WC und Handwaschbecken
+    // Gäste-WC und Abstellraum
     wc(g, 13.25 - 0.55, 6.15, y, 'w');
     part(g, 12.3, 12.75, 5.35, 5.7, y + 0.6, y + 0.85, white);
-    // Reduit: Regale
-    shelf(g, R(12.85, 13.25, 7.0, 8.3), y, 2.2); shelf(g, R(12.0, 12.8, 6.95, 7.3), y, 2.2);
-    // Küche: Zeile an der Ostwand mit Hochschränken, Kochinsel 2.10 m
-    part(g, 12.65, 13.25, 9.0, 12.1, y, y + 0.88, front); part(g, 12.6, 13.25, 9.0, 12.1, y + 0.88, y + 0.91, stone);
-    part(g, 12.65, 13.25, 9.0, 10.2, y + 0.91, y + 2.25, front);
-    part(g, 12.7, 13.2, 10.9, 11.5, y + 0.911, y + 0.915, steel);
-    part(g, 10.3, 11.4, 9.2, 11.3, y, y + 0.88, front); part(g, 10.25, 11.45, 9.15, 11.35, y + 0.88, y + 0.91, stone);
-    part(g, 10.55, 11.15, 9.85, 10.65, y + 0.911, y + 0.915, mat(0x14161a, { roughness: 0.12 }));
-    // Esstisch direkt vor der Insel, 6 Plätze
-    table(g, R(10.3, 11.4, 11.5, 13.35), y, oak, dark);
-    for (const z of [11.85, 12.45, 13.05]) { chair(g, 10.08, z, 'w', y); chair(g, 11.62, z, 'e', y); }
-    // Wohnzimmer: Ecksofa, Salontisch, Sessel, Teppich
-    part(g, 5.8, 8.2, 11.1, 13.0, y + 0.016, y + 0.024, mat(0xc9bfae));
-    part(g, 4.6, 7.6, 10.0, 10.95, y, y + 0.42, fabric); part(g, 4.6, 7.6, 10.0, 10.2, y + 0.42, y + 0.82, fabric);
-    part(g, 4.6, 5.55, 10.95, 12.9, y, y + 0.42, fabric); part(g, 4.6, 4.8, 10.95, 12.9, y + 0.42, y + 0.82, fabric);
-    part(g, 6.0, 7.1, 11.5, 12.5, y, y + 0.38, oak);
-    part(g, 8.3, 9.1, 11.6, 12.4, y, y + 0.42, fabricLight); part(g, 8.9, 9.1, 11.6, 12.4, y + 0.42, y + 0.8, fabricLight);
-    // Leseecke: Regal und Sessel
-    shelf(g, R(6.25, 6.75, 5.5, 8.2), y, 2.0);
-    part(g, 4.6, 5.4, 6.3, 7.1, y, y + 0.42, fabricLight); part(g, 4.6, 4.8, 6.3, 7.1, y + 0.42, y + 0.8, fabricLight);
+    shelf(g, R(12.85, 13.25, 7.15, 8.3), y, 2.2);
+    // Reduit hinter der Küche
+    shelf(g, R(4.35, 4.8, 5.5, 6.9), y, 2.2); shelf(g, R(6.3, 6.75, 5.5, 6.9), y, 2.2);
+    // Küche: Hochschränke in der Nische, Zeile an der Nordwand mit Spüle unter dem Fenster, Kochinsel 2.20 m
+    part(g, 4.35, 4.95, 7.1, 8.5, y, y + 2.25, front); part(g, 6.15, 6.75, 7.1, 8.35, y, y + 2.25, front);
+    part(g, 4.35, 4.95, 8.5, 11.5, y, y + 0.88, front); part(g, 4.35, 5.0, 8.5, 11.5, y + 0.88, y + 0.91, stone);
+    part(g, 4.45, 4.85, 9.7, 10.3, y + 0.911, y + 0.915, steel);
+    part(g, 6.05, 7.15, 9.5, 11.7, y, y + 0.88, front); part(g, 6.0, 7.2, 9.45, 11.75, y + 0.88, y + 0.91, stone);
+    part(g, 6.3, 6.9, 10.2, 11.0, y + 0.911, y + 0.915, mat(0x14161a, { roughness: 0.12 }));
+    // Esstisch 2.40 x 1.00 m für 8 Personen, in Linie zur Insel
+    table(g, R(7.95, 10.35, 10.9, 11.9), y, oak, dark);
+    for (const x of [8.25, 8.85, 9.45, 10.05]) { chair(g, x, 10.66, 's', y); chair(g, x, 12.14, 'n', y); }
+    // Wohnen im Süden: Sofa mit Blick zum Garten, 2 Sessel, Salontisch, Teppich
+    part(g, 10.8, 13.2, 10.9, 13.2, y + 0.016, y + 0.024, mat(0xc9bfae));
+    part(g, 10.9, 13.2, 9.9, 10.85, y, y + 0.42, fabric); part(g, 10.9, 13.2, 9.9, 10.1, y + 0.42, y + 0.82, fabric);
+    part(g, 11.5, 12.6, 11.3, 12.0, y, y + 0.38, oak);
+    for (const x of [11.0, 12.3]) { part(g, x, x + 0.8, 12.5, 13.3, y, y + 0.42, fabricLight); part(g, x, x + 0.8, 13.1, 13.3, y + 0.42, y + 0.8, fabricLight); }
   }
   if (key === 'og') {
-    // Bad Eltern (en suite): Wanne, Dusche, Doppellavabo, WC
-    part(g, 4.4, 6.1, 5.4, 6.15, y, y + 0.56, white);
-    part(g, 4.48, 6.02, 5.48, 6.07, y + 0.5, y + 0.565, mat(0xe9eef0, { roughness: 0.1 }));
-    const sg = box(R(5.35, 5.39, 7.2, 8.35), y, y + 2.0, glassMat); sg.castShadow = false; g.add(sg);
-    part(g, 4.35, 5.35, 7.2, 8.35, y, y + 0.02, white);
+    // Bad Eltern (en suite): begehbare Dusche, Doppellavabo, WC
+    const sg = box(R(5.35, 5.39, 6.0, 7.05), y, y + 2.0, glassMat); sg.castShadow = false; g.add(sg);
+    part(g, 4.35, 5.35, 5.35, 7.05, y, y + 0.02, white);
     part(g, 6.25, 6.75, 6.3, 7.7, y + 0.45, y + 0.85, white); part(g, 6.72, 6.75, 6.4, 7.6, y + 1.1, y + 1.9, mat(0xd4e3ea, { roughness: 0.05, metalness: 0.2 }));
-    wc(g, 5.95, 6.75, y, 'n');
+    wc(g, 5.95, 5.35, y, 'n');
     // Ankleide: Schrankwand
     wardrobe(g, R(6.15, 6.75, 8.5, 9.7), y);
     shelf(g, R(4.35, 4.75, 8.55, 8.75), y, 1.8);
@@ -716,9 +711,9 @@ function furnish(key, g, y) {
     bed(g, R(12.25, 13.25, 6.25, 8.25), y, 'n', 0xc8d6c9);
     table(g, R(10.2, 11.6, 5.35, 5.95), y, wood, dark, 0.74); chair(g, 10.9, 6.25, 'n', y);
     wardrobe(g, R(9.45, 10.05, 5.9, 8.2), y);
-    // Bad Kinder: Dusche, Lavabo, WC
-    const sk = box(R(8.75, 10.4, 12.55, 12.59), y, y + 2.0, glassMat); sk.castShadow = false; g.add(sk);
-    part(g, 8.75, 10.4, 12.59, 13.65, y, y + 0.02, white);
+    // Bad Kinder: Badewanne mit Brause, Lavabo, WC
+    part(g, 8.75, 9.5, 11.95, 13.65, y, y + 0.56, white);
+    part(g, 8.83, 9.42, 12.03, 13.57, y + 0.5, y + 0.565, mat(0xe9eef0, { roughness: 0.1 }));
     part(g, 8.75, 9.2, 10.4, 11.1, y + 0.45, y + 0.85, white);
     wc(g, 10.4 - 0.55, 11.6, y, 'w');
     // Kind 2
@@ -897,7 +892,7 @@ const VIEWS = {
 const LEVEL_TEXT = {
   haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 9.60 x 9.00 m mit Carport und Garten`],
   ug: ['Untergeschoss', `Büro mit Lichtschacht Nord, Hobby / Gäste, Keller, Waschen, Technik · ${fmtM2(netUG)} netto, nicht anrechenbar`],
-  eg: ['Erdgeschoss', `Entrée mit Garderobe, Gäste-WC, Reduit, offen: Küche mit Kochinsel, Esstisch, Wohnzimmer · ${fmtM2(levelNet('eg'))} netto`],
+  eg: ['Erdgeschoss', `Entrée, Gäste-WC, Abstellraum, offen: Küche mit Reduit und Kochinsel, Esstisch für 8, Wohnen im Süden · ${fmtM2(levelNet('eg'))} netto`],
   og: ['Obergeschoss', `Eltern-Suite (Schlafen, Ankleide, Bad en suite) zum Garten, 2 Kinderzimmer mit Kinderbad · ${fmtM2(levelNet('og'))} netto`],
 };
 function setView(k, flyTo = true) {
