@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from './../vendor/OrbitControls.js';
 import {
-  R, PARCEL, ZONE, HOUSE, INNER, SLAB, Y_UG, Y_OG, Y_ROOF, levels, site, facts,
-} from './data.js?v=1';
+  R, PARCEL, PARCEL_POLY, PLAN, P, dirP, NORTH_L, EAST_L, roads, neighbours, neighboursL, ZONE, HOUSE, INNER, SLAB, Y_UG, Y_OG, Y_ROOF, levels, site, facts,
+} from './data.js?v=2';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -28,7 +28,7 @@ controls.zoomSpeed = 1.3;
 const areaOf = (rects) => rects.reduce((s, q) => s + (q.x1 - q.x0) * (q.z1 - q.z0), 0);
 const fmtM2 = (a) => `${a.toFixed(1)} m²`;
 const chf = (n) => "CHF " + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
-const parcelArea = areaOf([PARCEL]);
+const parcelArea = (() => { let a = 0; for (let i = 0; i < PARCEL_POLY.length; i++) { const p = PARCEL_POLY[i], q = PARCEL_POLY[(i + 1) % PARCEL_POLY.length]; a += p.x * q.z - q.x * p.z; } return Math.abs(a) / 2; })();
 const innerArea = areaOf([INNER]);
 const anrechenbar = innerArea * 2;   // EG + OG, Innenmass ohne Aussenwände
 const roomArea = (room) => (room.void ? 0 : areaOf(room.rects));
@@ -40,7 +40,21 @@ const volume = areaOf([HOUSE]) * ((Y_ROOF + SLAB) - (Y_UG - SLAB));   // SIA 416
 const bkpLo = Math.round(volume * 900 / 10000) * 10000, bkpHi = Math.round(volume * 1150 / 10000) * 10000;
 const totLo = bkpLo + 80000 + 60000 + 50000, totHi = bkpHi + 120000 + 100000 + 100000;
 const mio = (n) => (n / 1e6).toFixed(2).replace(/0$/, '');
+// Abstände Haus - Parzellengrenzen (Lot auf die Kante)
+const footOn = (pt, a, b) => {
+  const dx = b.x - a.x, dz = b.z - a.z, t = ((pt.x - a.x) * dx + (pt.z - a.z) * dz) / (dx * dx + dz * dz);
+  const f = { x: a.x + dx * t, z: a.z + dz * t };
+  return { d: Math.hypot(pt.x - f.x, pt.z - f.z), f };
+};
+const [pA, pB, pC, pD] = PARCEL_POLY;
+const DIST = [
+  { name: 'Nord', from: { x: HOUSE.x0, z: 9.5 }, ...footOn({ x: HOUSE.x0, z: 9.5 }, pA, pB) },
+  { name: 'Strasse', from: { x: 8.0, z: HOUSE.z0 }, ...footOn({ x: 8.0, z: HOUSE.z0 }, pB, pC) },
+  { name: 'Süd', from: { x: HOUSE.x1, z: 9.5 }, ...footOn({ x: HOUSE.x1, z: 9.5 }, pC, pD) },
+  { name: 'Südwest', from: { x: HOUSE.x1, z: HOUSE.z1 }, ...footOn({ x: HOUSE.x1, z: HOUSE.z1 }, pD, pA) },
+];
 const fill = {
+  DISTS: DIST.map((d) => `${d.name} ${d.d.toFixed(1)} m`).join(', '),
   AZ_USED: `${anrechenbar.toFixed(1)} m² = AZ ${(anrechenbar / parcelArea * 100).toFixed(1)} %`,
   NET_LIVING: `${fmtM2(netLiving)} (EG ${levelNet('eg').toFixed(1)}, OG ${levelNet('og').toFixed(1)})`,
   NET_UG: `${fmtM2(netUG)}, nicht anrechenbar`,
@@ -61,8 +75,8 @@ sc.left = -32; sc.right = 32; sc.top = 32; sc.bottom = -32; sc.near = 1; sc.far 
 sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.02;
 scene.add(sun, sun.target);
 sun.target.position.set(9, 0, 10);
-// Annahme: Strasse im Norden, Parzelle nach Norden ausgerichtet
-const NORTH = new THREE.Vector3(0, 0, -1), EAST = new THREE.Vector3(1, 0, 0);
+// Ausrichtung gemäss Katasterplan (Norden oben), Modell entlang der Strasse gedreht
+const NORTH = new THREE.Vector3(NORTH_L.x, 0, NORTH_L.z), EAST = new THREE.Vector3(EAST_L.x, 0, EAST_L.z);
 const LAT = 47.35 * Math.PI / 180, LON = 8.72;
 const MONTHS = [['Januar', 15, -9, 0], ['Februar', 46, -14, 0], ['März', 74, -9, 0], ['April', 105, 0, 1], ['Mai', 135, 4, 1], ['Juni', 166, 0, 1],
   ['Juli', 196, -6, 1], ['August', 227, -4, 1], ['September', 258, 5, 1], ['Oktober', 288, 14, 1], ['November', 319, 15, 0], ['Dezember', 349, 5, 0]];
@@ -202,61 +216,206 @@ const front = mat(0xe9e4da, { roughness: 0.5 });
 const stone = mat(0x55524e, { roughness: 0.3 });
 const concrete = mat(0xb7b3ac, { map: speckTex });
 
-// ---------- Umgebung ----------
+// ---------- Umgebung (Katasterplan B3568) ----------
 const siteG = new THREE.Group(); scene.add(siteG);
-const outside = mat(0xb9c2ad);
-// Umgebung ausserhalb der Parzelle (Loch für die Parzelle) und Parzelle mit Loch fürs Haus
-for (const q of minus(R(-80, 100, -80, 100), PARCEL)) siteG.add(plane(q, outside, 1, 1, -0.03));
-const lawnMat = mat(0xffffff, { map: grassTex, roughness: 1 });
-const lawnTargets = [];
-for (const q of minus(PARCEL, HOUSE)) { const m = plane(q, lawnMat, 2.5, 2.5, 0); siteG.add(m); lawnTargets.push(m); }
+const V = (p) => (Array.isArray(p) ? P(p[0], p[1]) : p);   // Plan-Pixel oder lokaler Punkt
+// Polygonfläche (lokale Punkte {x,z}), flach oder als Platte mit Dicke
+function polyMesh(pts, y, material, t = 0, holes = []) {
+  const shape = new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, -p.z)));
+  for (const h of holes) shape.holes.push(new THREE.Path(h.map((p) => new THREE.Vector2(p.x, -p.z))));
+  const g = t > 0 ? new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false }) : new THREE.ShapeGeometry(shape);
+  g.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(g, material); m.position.y = y; m.receiveShadow = true; m.castShadow = t > 0.2;
+  return m;
+}
+// Band zwischen zwei Linien (Plan-Pixel), z. B. Trottoir oder Fahrbahn
+const bandPts = (l1, l2) => [...l1.map(V), ...l2.map(V).reverse()];
+// Linie nach beiden Seiten verlängern (in Metern)
+function extend(line, a, b) {
+  const p = line.map(V), n = p.length;
+  const d0 = { x: p[0].x - p[1].x, z: p[0].z - p[1].z }, l0 = Math.hypot(d0.x, d0.z);
+  const d1 = { x: p[n - 1].x - p[n - 2].x, z: p[n - 1].z - p[n - 2].z }, l1 = Math.hypot(d1.x, d1.z);
+  return [{ x: p[0].x + d0.x / l0 * a, z: p[0].z + d0.z / l0 * a }, ...p, { x: p[n - 1].x + d1.x / l1 * b, z: p[n - 1].z + d1.z / l1 * b }];
+}
+// Quader entlang einer Strecke (Hecke, Mauer, Linie)
+function segBox(p0, p1, w, y0, y1, material, g = siteG) {
+  const dx = p1.x - p0.x, dz = p1.z - p0.z, L = Math.hypot(dx, dz);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(L, y1 - y0, w), material);
+  m.position.set((p0.x + p1.x) / 2, (y0 + y1) / 2, (p0.z + p1.z) / 2);
+  m.rotation.y = -Math.atan2(dz, dx); m.castShadow = m.receiveShadow = true; g.add(m);
+  return m;
+}
+const houseHole = [{ x: HOUSE.x0, z: HOUSE.z0 }, { x: HOUSE.x1, z: HOUSE.z0 }, { x: HOUSE.x1, z: HOUSE.z1 }, { x: HOUSE.x0, z: HOUSE.z1 }];
+// Umgebung: Wiese der Nachbarn, Parzelle mit Rasen
+const grassTexN = grassTex.clone(); grassTexN.repeat.set(0.35, 0.35); grassTexN.needsUpdate = true;
+const outside = mat(0xc9d2b8, { map: grassTexN, roughness: 1 });
+siteG.add(polyMesh([{ x: -90, z: -90 }, { x: 110, z: -90 }, { x: 110, z: 110 }, { x: -90, z: 110 }], -0.04, outside, 0, [houseHole]));
+const grassTexP = grassTex.clone(); grassTexP.repeat.set(0.4, 0.4); grassTexP.needsUpdate = true;
+const lawnMat = mat(0xffffff, { map: grassTexP, roughness: 1 });
+siteG.add(polyMesh(PARCEL_POLY, 0, lawnMat, 0, [houseHole]));
 // Baugrube unter dem Haus (sichtbar beim Untergeschoss)
 siteG.add(plane(R(HOUSE.x0, HOUSE.x1, HOUSE.z0, HOUSE.z1), mat(0x7d6c5c), 1, 1, Y_UG - SLAB - 0.02));
 
-// Strasse und Trottoir (Annahme: Winikerstrasse im Norden)
-siteG.add(plane(site.street, mat(0x6f7174, { roughness: 0.95 }), 1, 1, -0.02));
-siteG.add(box(site.sidewalk, -0.03, 0.06, mat(0xc4c0b8, { map: speckTex })));
-for (let x = -28; x < 48; x += 6) siteG.add(box(R(x, x + 3, -5.38, -5.22), -0.02, -0.005, mat(0xf2f2f2)));
-// Nachbarhäuser schematisch
-const neighbourMat = mat(0xe4ded4), roofN = mat(0x9b6a55);
-function neighbour(x0, x1, z0, z1, h) {
-  siteG.add(box(R(x0, x1, z0, z1), 0, h, neighbourMat));
-  const w = x1 - x0, d = z1 - z0;
-  const shape = new THREE.Shape(); shape.moveTo(-w / 2 - 0.4, 0); shape.lineTo(w / 2 + 0.4, 0); shape.lineTo(0, 2.6); shape.closePath();
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d + 0.8, bevelEnabled: false });
-  const m = new THREE.Mesh(g, roofN); m.position.set((x0 + x1) / 2, h, z0 - 0.4); m.castShadow = m.receiveShadow = true;
-  siteG.add(m);
+// Winikerstrasse: Trottoir auf der Parzellenseite (1.3 m), Fahrbahn, Fussweg im Süden
+const asphalt = mat(0x6f7174, { roughness: 0.95 });
+const walkMat = mat(0xc4c0b8, { map: speckTex });
+const eW = extend(roads.edgeW, 80, 50), cb = extend(roads.curb, 80, 50), eE = extend(roads.edgeE, 80, 50);
+siteG.add(polyMesh([...eW, ...cb.slice().reverse()], 0, walkMat, 0.08));
+siteG.add(polyMesh([...cb, ...eE.slice().reverse()], -0.02, asphalt));
+for (let i = 0; i < cb.length - 1; i++) segBox(cb[i], cb[i + 1], 0.14, -0.02, 0.11, mat(0xb9b5ad));
+siteG.add(polyMesh(roads.lane.map(V), 0.005, mat(0xbab4a6, { map: speckTex }), 0.03));
+// Gegenüber: Gartenmauer/Hecke entlang der Ostkante, Zone-30-Markierung
+for (let i = 0; i < eE.length - 1; i++) segBox(eE[i], eE[i + 1], 0.25, 0, 0.6, mat(0xd8d2c6));
+{
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = 'rgba(0,0,0,0)'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#f4f4f0'; g.font = 'bold 120px Helvetica, Arial, sans-serif'; g.textAlign = 'center';
+  g.fillText('ZONE', 256, 110); g.font = 'bold 130px Helvetica, Arial, sans-serif'; g.fillText('30', 256, 240);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+  const p = P(1324, 8);
+  m.rotation.set(-Math.PI / 2, 0, Math.PI / 2); m.position.set(p.x, -0.005, p.z); siteG.add(m);
 }
-neighbour(-15, -5, 4, 14, 6.2); neighbour(24, 34, 5, 15, 6.0); neighbour(2, 12, 27, 37, 6.4); neighbour(-22, -12, 30, 38, 5.8);
-neighbour(26, 35, 26, 35, 6.2); neighbour(-6, 6, -20, -11, 6.6); neighbour(14, 25, -21, -11, 6.0);
+// Kandelaber am Trottoir bei Grenzpunkt C
+{
+  const c = V(PLAN.C), pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 5, 10), mat(0x55585b, { metalness: 0.5 }));
+  pole.position.set(c.x - 0.6, 2.5, c.z - 0.65); pole.castShadow = true; siteG.add(pole);
+  const lamp = box(R(c.x - 0.85, c.x - 0.35, c.z - 0.8, c.z - 0.5), 4.9, 5.05, mat(0x3c3f42)); siteG.add(lamp);
+}
 
-// Parzellengrenze: Pflöcke und Linie, Hecke im Westen, Süden und Osten
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xb0412e });
-const boundary = new THREE.Group(); siteG.add(boundary);
-for (const q of [R(PARCEL.x0, PARCEL.x1, PARCEL.z0 - 0.04, PARCEL.z0 + 0.04), R(PARCEL.x0, PARCEL.x1, PARCEL.z1 - 0.04, PARCEL.z1 + 0.04),
-  R(PARCEL.x0 - 0.04, PARCEL.x0 + 0.04, PARCEL.z0, PARCEL.z1), R(PARCEL.x1 - 0.04, PARCEL.x1 + 0.04, PARCEL.z0, PARCEL.z1)]) {
-  const m = box(q, 0.07, 0.09, lineMat); m.castShadow = false; boundary.add(m);
+// Nachbarhäuser mit Satteldach, Walmdach oder Flachdach
+const roofTile = (color) => mat(color, { roughness: 0.75 });
+function nHouse({ o, ex, Wd, D, eave, roof, ridge, wall, roofC, pv, shutters, name }) {
+  const g = new THREE.Group();
+  const wm = mat(wall), rm = roofTile(roofC), win = mat(0x56616b, { roughness: 0.2, metalness: 0.2 });
+  g.add(box(R(0, Wd, 0, D), 0, eave, wm));
+  // Fenster und Läden auf allen Fassaden, zwei Geschosse
+  for (const yy of [0.9, 3.7]) {
+    for (const [len, face] of [[Wd, 'n'], [Wd, 's'], [D, 'w'], [D, 'e']]) {
+      const n = Math.max(1, Math.floor((len - 1.5) / 2.6));
+      for (let k = 0; k < n; k++) {
+        const a = (len - (n - 1) * 2.6) / 2 + k * 2.6;
+        const q = face === 'n' ? R(a - 0.55, a + 0.55, -0.04, 0.02) : face === 's' ? R(a - 0.55, a + 0.55, D - 0.02, D + 0.04)
+          : face === 'w' ? R(-0.04, 0.02, a - 0.55, a + 0.55) : R(Wd - 0.02, Wd + 0.04, a - 0.55, a + 0.55);
+        const m = box(q, yy, yy + 1.4, win); m.castShadow = false; g.add(m);
+        if (shutters) {
+          const sm = mat(shutters);
+          const qs = face === 'n' || face === 's' ? [R(q.x0 - 0.5, q.x0, q.z0 - 0.01, q.z1 + 0.01), R(q.x1, q.x1 + 0.5, q.z0 - 0.01, q.z1 + 0.01)]
+            : [R(q.x0 - 0.01, q.x1 + 0.01, q.z0 - 0.5, q.z0), R(q.x0 - 0.01, q.x1 + 0.01, q.z1, q.z1 + 0.5)];
+          for (const r of qs) { const sh = box(r, yy, yy + 1.4, sm); sh.castShadow = false; g.add(sh); }
+        }
+      }
+    }
+  }
+  const ov = 0.6;
+  if (roof === 'flat') {
+    g.add(box(R(-0.1, Wd + 0.1, -0.1, D + 0.1), eave, eave + 0.4, wm));
+    g.add(box(R(0.3, Wd - 0.3, 0.3, D - 0.3), eave + 0.1, eave + 0.3, rm));
+  } else if (roof === 'gable') {
+    // ridge 'w': First entlang der Breite (x), 'd': entlang der Tiefe (z)
+    const along = ridge === 'w', span = along ? D : Wd, len = along ? Wd : D, rh = span * 0.42;
+    const shp = new THREE.Shape([new THREE.Vector2(ov, 0), new THREE.Vector2(-(span + ov), 0), new THREE.Vector2(-span / 2, rh)]);
+    const geo = new THREE.ExtrudeGeometry(shp, { depth: len + 2 * ov, bevelEnabled: false });
+    geo.rotateY(Math.PI / 2); geo.translate(-ov, eave, 0);
+    const m = new THREE.Mesh(geo, [wm, rm]); m.castShadow = m.receiveShadow = true;
+    const rg = new THREE.Group(); rg.add(m);
+    if (pv) {
+      const pvm = mat(0x1b2438, { roughness: 0.25, metalness: 0.4 }), slope = Math.atan2(rh, span / 2);
+      const pan = new THREE.Mesh(new THREE.BoxGeometry(len * 0.55, 0.05, span * 0.34), pvm);
+      pan.rotation.x = -slope; pan.position.set(len * 0.5, eave + rh * 0.5 + 0.12, span * 0.25);
+      rg.add(pan);
+    }
+    if (!along) { rg.rotation.y = -Math.PI / 2; rg.position.set(Wd, 0, 0); }
+    g.add(rg);
+  } else {
+    // Walmdach
+    const x0 = -ov, x1 = Wd + ov, z0 = -ov, z1 = D + ov, h = Math.min(Wd, D) * 0.42;
+    const r0 = Wd >= D ? [x0 + (z1 - z0) / 2, (z0 + z1) / 2] : [(x0 + x1) / 2, z0 + (x1 - x0) / 2];
+    const r1 = Wd >= D ? [x1 - (z1 - z0) / 2, (z0 + z1) / 2] : [(x0 + x1) / 2, z1 - (x1 - x0) / 2];
+    const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => new THREE.Vector3(x, eave, z));
+    const a = new THREE.Vector3(r0[0], eave + h, r0[1]), b = new THREE.Vector3(r1[0], eave + h, r1[1]);
+    const tris = Wd >= D
+      ? [[c[0], a, b], [c[0], b, c[1]], [c[1], b, c[2]], [c[2], b, a], [c[2], a, c[3]], [c[3], a, c[0]]]
+      : [[c[0], a, c[1]], [c[1], a, b], [c[1], b, c[2]], [c[2], b, c[3]], [c[3], b, a], [c[3], a, c[0]]];
+    const pos = [];
+    for (const t of tris) for (const v of t) pos.push(v.x, v.y, v.z);
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: roofC, roughness: 0.75, side: THREE.DoubleSide }));
+    m.castShadow = m.receiveShadow = true; g.add(m);
+  }
+  g.position.set(o.x, 0, o.z); g.rotation.y = Math.atan2(-ex.z, ex.x);
+  siteG.add(g);
+  if (name) {
+    const cx = o.x + ex.x * Wd / 2 - ex.z * D / 2, cz = o.z + ex.z * Wd / 2 + ex.x * D / 2;
+    neighbourLabels.push([[cx, eave + 4.5, cz], `<b>${name}</b>`]);
+  }
 }
-for (const [x, z] of [[PARCEL.x0, PARCEL.z0], [PARCEL.x1, PARCEL.z0], [PARCEL.x0, PARCEL.z1], [PARCEL.x1, PARCEL.z1]]) {
-  boundary.add(box(R(x - 0.06, x + 0.06, z - 0.06, z + 0.06), 0, 0.7, mat(0xd84b2a)));
+const neighbourLabels = [];
+for (const n of neighbours) {
+  let p0 = V(n.p0), p1 = V(n.p1);
+  const d = dirP(n.dirPx[0], n.dirPx[1]);
+  let ex = { x: p1.x - p0.x, z: p1.z - p0.z }; const Wd = Math.hypot(ex.x, ex.z); ex = { x: ex.x / Wd, z: ex.z / Wd };
+  // lokale z-Achse der Gruppe = (-ex.z, ex.x); muss in Tiefenrichtung zeigen
+  if (-ex.z * d.x + ex.x * d.z < 0) { [p0, p1] = [p1, p0]; ex = { x: -ex.x, z: -ex.z }; }
+  nHouse({ ...n, o: p0, ex, Wd, D: n.d });
+}
+for (const n of neighboursL) nHouse({ ...n, o: { x: n.q.x0, z: n.q.z0 }, ex: { x: 1, z: 0 }, Wd: n.q.x1 - n.q.x0, D: n.q.z1 - n.q.z0 });
+// Vorplätze und Zufahrten der Nachbarn
+const pavN = mat(0xcfc8bb, { map: tileTex, roughness: 0.85 });
+siteG.add(plane(R(-14.4, -3.6, 0.3, 5.6), pavN, 0.5, 0.5, 0.01));
+siteG.add(plane(R(21.0, 26.5, 0.3, 8.5), pavN, 0.5, 0.5, 0.01));
+siteG.add(plane(R(-26, -18, 0.3, 4.4), pavN, 0.5, 0.5, 0.01));
+
+// Parzellengrenze: Linie und Grenzpunkte, Hecken der Nachbarn
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xd2402a });
+const boundary = new THREE.Group(); siteG.add(boundary);
+for (let i = 0; i < 4; i++) {
+  const a = PARCEL_POLY[i], b = PARCEL_POLY[(i + 1) % 4];
+  const m = segBox(a, b, 0.09, 0.07, 0.13, lineMat, boundary); m.castShadow = false;
+  boundary.add(box(R(a.x - 0.07, a.x + 0.07, a.z - 0.07, a.z + 0.07), 0, 0.6, mat(0xd84b2a)));
 }
 const hedge = mat(0x56744f, { flatShading: true });
-siteG.add(box(R(0.1, 0.7, 5.4, 20.55), 0, 1.5, hedge));
-siteG.add(box(R(0.1, 18.4, 19.95, 20.55), 0, 1.5, hedge));
-siteG.add(box(R(17.8, 18.4, 3.2, 20.55), 0, 1.5, hedge));
-// Baubereich: Grenzabstand rundum (gestrichelt)
-const zoneG = new THREE.Group(); siteG.add(zoneG);
 {
-  const a = ZONE.abstand, q = R(PARCEL.x0 + a, PARCEL.x1 - a, PARCEL.z0 + a, PARCEL.z1 - a), dm = new THREE.MeshBasicMaterial({ color: 0x7a5a46 });
-  const dash = (x0, z0, x1, z1) => {
-    const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? x1 - x0 : z1 - z0;
+  const [A, B, C, D] = PARCEL_POLY;
+  const lerp = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t });
+  const out = (p, q, d) => { const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz); return { x: -dz / l * d, z: dx / l * d }; };
+  // Hecke auf der Nachbarseite von A-B (ab 6 m von der Strasse) und D-A
+  const o1 = out(A, B, -0.45), p0 = lerp(B, A, 0.24), p1 = lerp(B, A, 0.98);
+  segBox({ x: p0.x + o1.x, z: p0.z + o1.z }, { x: p1.x + o1.x, z: p1.z + o1.z }, 0.7, 0, 1.8, hedge);
+  const o2 = out(D, A, -0.45);
+  segBox({ x: D.x + o2.x, z: D.z + o2.z }, { x: A.x + o2.x, z: A.z + o2.z }, 0.7, 0, 1.6, hedge);
+  // Zaun entlang des Fusswegs C-D
+  const o3 = out(C, D, -0.15), q0 = lerp(C, D, 0.05);
+  segBox({ x: q0.x + o3.x, z: q0.z + o3.z }, { x: D.x + o3.x, z: D.z + o3.z }, 0.04, 0, 1.0, mat(0xb4b0a8, { metalness: 0.2 }));
+}
+// Baubereich: Grenzabstand rundum nach innen versetzt (gestrichelt)
+const zoneG = new THREE.Group(); siteG.add(zoneG);
+const buildArea = (() => {
+  const pts = PARCEL_POLY, n = pts.length, a = ZONE.abstand;
+  let sgn = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; sgn += p.x * q.z - q.x * p.z; }
+  const lines = pts.map((p, i) => {
+    const q = pts[(i + 1) % n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    const nx = (sgn > 0 ? -dz : dz) / l, nz = (sgn > 0 ? dx : -dx) / l;
+    return { p: { x: p.x + nx * a, z: p.z + nz * a }, d: { x: dx / l, z: dz / l } };
+  });
+  return lines.map((L1, i) => {
+    const L0 = lines[(i + n - 1) % n];
+    const den = L0.d.x * L1.d.z - L0.d.z * L1.d.x;
+    const t = ((L1.p.x - L0.p.x) * L1.d.z - (L1.p.z - L0.p.z) * L1.d.x) / den;
+    return { x: L0.p.x + L0.d.x * t, z: L0.p.z + L0.d.z * t };
+  });
+})();
+{
+  const dm = new THREE.MeshBasicMaterial({ color: 0x7a5a46 });
+  for (let i = 0; i < buildArea.length; i++) {
+    const p = buildArea[i], q = buildArea[(i + 1) % buildArea.length], L = Math.hypot(q.x - p.x, q.z - p.z);
     for (let s = 0; s < L; s += 0.6) {
       const e = Math.min(L, s + 0.35);
-      const r = alongX ? R(x0 + s, x0 + e, z0 - 0.03, z0 + 0.03) : R(x0 - 0.03, x0 + 0.03, z0 + s, z0 + e);
-      const m = box(r, 0.04, 0.06, dm); m.castShadow = false; zoneG.add(m);
+      const m = segBox({ x: p.x + (q.x - p.x) * s / L, z: p.z + (q.z - p.z) * s / L }, { x: p.x + (q.x - p.x) * e / L, z: p.z + (q.z - p.z) * e / L }, 0.06, 0.04, 0.06, dm, zoneG);
+      m.castShadow = false;
     }
-  };
-  dash(q.x0, q.z0, q.x1, q.z0); dash(q.x0, q.z1, q.x1, q.z1); dash(q.x0, q.z0, q.x0, q.z1); dash(q.x1, q.z0, q.x1, q.z1);
+  }
 }
 
 // Parkierung: 2 Plätze unter Carport, Rasengitter, Zugang, Container
@@ -346,7 +505,8 @@ const tree = (x, z, s = 1, color = 0x6f9163) => {
   trunk.castShadow = crown.castShadow = true;
   g.add(trunk, crown); g.position.set(x, 0, z); return g;
 };
-[[2.2, 18.0, 1.0, 0x7d9a6b], [15.8, 10.5, 0.8, 0x8a9f74], [2.0, 9.0, 0.7, 0x6f9163], [-8, -0.5, 1.4], [21.5, 2, 1.2], [-7, 23, 1.5], [22, 21, 1.3]]
+[[2.2, 15.5, 0.9, 0x7d9a6b], [16.2, 10.5, 0.8, 0x8a9f74], [2.0, 9.0, 0.7, 0x6f9163], [-2.0, 19.5, 1.6, 0x5f8a4f], [-6.5, 24, 1.3], [-1.5, 28, 1.2, 0x6c8f5c],
+  [8, 31, 1.1], [20.5, 19.5, 1.2], [23.5, 25, 1.0, 0xd9a6c0], [27, -14, 1.1, 0xd9a6c0], [12, -16, 1.3], [-4, -15, 1.0], [-30, 16, 1.3], [44, -2, 1.2], [18, 36, 1.4]]
   .forEach(([x, z, s, c]) => siteG.add(tree(x, z, s, c)));
 
 // ---------- Geschosse ----------
@@ -612,38 +772,44 @@ for (const lg of levelGroups) {
     l.el.addEventListener('click', () => focusRoom(room.id));
   }
 }
+const roadMid = P(1530, 400);
 const siteLabels = [
   [[3.0, 3.2, 2.6], '<b>Carport</b><span>2 Abstellplätze</span>'],
   [[10.3, 0.4, 2.4], '<b>Zugang</b><span>Hauseingang</span>', 1],
   [[8.5, 0.4, 15.6], '<b>Sitzplatz</b><span>ca. 25 m²</span>'],
-  [[3.4, 0.4, 14.5], '<b>Garten</b>'],
-  [[16.2, 1.0, 17.6], '<b>Hochbeete</b>', 1],
-  [[15.9, 1.5, 1.8], '<b>Container · Velos</b>', 1],
-  [[-4, 0.3, -5.3], '<b>Winikerstrasse</b><span>Lage angenommen</span>'],
-  [[9.25, 0.2, 19.2], `<b>Parzelle ${parcelArea.toFixed(0)} m²</b><span>18.50 x 20.65 m (Form angenommen)</span>`],
+  [[2.8, 1.0, 19.6], '<b>Hochbeete</b>', 1],
+  [[15.8, 1.5, 1.6], '<b>Container · Velos</b>', 1],
+  [[roadMid.x, 0.3, roadMid.z], '<b>Winikerstrasse</b><span>Zone 30</span>'],
+  [[V(roads.lane[2]).x + 2, 0.3, V(roads.lane[2]).z - 1.2], '<b>Fussweg</b>', 1],
+  [[9.0, 0.2, 20.0], `<b>Parzelle B3568 · ${parcelArea.toFixed(0)} m²</b><span>gemäss Katasterplan</span>`],
 ];
 for (const [p, html, minor] of siteLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: !!minor });
+for (const [p, html] of neighbourLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: true, neighbour: true });
 addLabel(new THREE.Vector3(8.8, Y_ROOF + 3.6, 9.5), `<b>EFH 5.5 Zimmer</b><span>${fmtM2(netLiving)} netto · UG, EG, OG</span>`, 'building');
-addLabel(new THREE.Vector3(2.2, 0.2, 12.5), `<b>Baubereich</b><span>Grenzabstand ${ZONE.abstand.toFixed(1)} m</span>`, 'site zone', { minor: true });
-addLabel(new THREE.Vector3(-3, 1.3, 2.5), '<b>N</b>', 'north');
+addLabel(new THREE.Vector3(buildArea[0].x + 2.5, 0.2, buildArea[0].z - 3.5), `<b>Baubereich</b><span>Grenzabstand ${ZONE.abstand.toFixed(1)} m</span>`, 'site zone', { minor: true });
+addLabel(new THREE.Vector3(-2.5, 1.3, 3), '<b>N</b>', 'north');
 
 const dims = new THREE.Group(); scene.add(dims);
 const dimMat = new THREE.MeshBasicMaterial({ color: 0x2e2629 });
-function dim(x0, z0, x1, z1, y = 0.1) {
-  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0), t = 0.04, k = 0.16;
-  const mk = (q) => { const m = box(q, y, y + 0.012, dimMat); m.castShadow = m.receiveShadow = false; dims.add(m); };
-  mk(alongX ? R(x0, x1, z0 - t / 2, z0 + t / 2) : R(x0 - t / 2, x0 + t / 2, z0, z1));
-  for (const a of alongX ? [x0, x1] : [z0, z1]) mk(alongX ? R(a - t / 2, a + t / 2, z0 - k, z0 + k) : R(x0 - k, x0 + k, a - t / 2, a + t / 2));
-  addLabel(new THREE.Vector3((x0 + x1) / 2, y + 0.05, (z0 + z1) / 2), `${L.toFixed(2)} m`, 'dim');
+// Masslinie zwischen zwei Punkten, beliebige Richtung
+function dimSeg(a, b, y = 0.1, text) {
+  const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz), nx = -dz / L * 0.16, nz = dx / L * 0.16;
+  const mk = (p, q, w) => { const m = segBox(p, q, w, y, y + 0.012, dimMat, dims); m.castShadow = m.receiveShadow = false; };
+  mk(a, b, 0.04);
+  for (const e of [a, b]) mk({ x: e.x - nx, z: e.z - nz }, { x: e.x + nx, z: e.z + nz }, 0.04);
+  addLabel(new THREE.Vector3((a.x + b.x) / 2, y + 0.05, (a.z + b.z) / 2), text || `${L.toFixed(2)} m`, 'dim');
 }
-dim(PARCEL.x0, PARCEL.z1 + 0.9, PARCEL.x1, PARCEL.z1 + 0.9);
-dim(PARCEL.x1 + 0.9, PARCEL.z0, PARCEL.x1 + 0.9, PARCEL.z1);
-dim(HOUSE.x0, HOUSE.z0 - 0.5, HOUSE.x1, HOUSE.z0 - 0.5, Y_ROOF + 0.8);
-dim(HOUSE.x1 + 0.5, HOUSE.z0, HOUSE.x1 + 0.5, HOUSE.z1, Y_ROOF + 0.8);
-dim(PARCEL.x0, 11.5, HOUSE.x0, 11.5);
-dim(HOUSE.x1, 7.5, PARCEL.x1, 7.5);
-dim(7.0, PARCEL.z0, 7.0, HOUSE.z0);
-dim(13.0, HOUSE.z1, 13.0, PARCEL.z1);
+{
+  let sgn = 0; for (let i = 0; i < 4; i++) { const p = PARCEL_POLY[i], q = PARCEL_POLY[(i + 1) % 4]; sgn += p.x * q.z - q.x * p.z; }
+  for (let i = 0; i < 4; i++) {
+    const p = PARCEL_POLY[i], q = PARCEL_POLY[(i + 1) % 4], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    const o = 1.1 * (sgn > 0 ? 1 : -1), ox = dz / l * o, oz = -dx / l * o;
+    dimSeg({ x: p.x + ox, z: p.z + oz }, { x: q.x + ox, z: q.z + oz }, 0.2);
+  }
+}
+dimSeg({ x: HOUSE.x0, z: HOUSE.z0 - 0.5 }, { x: HOUSE.x1, z: HOUSE.z0 - 0.5 }, Y_ROOF + 0.8);
+dimSeg({ x: HOUSE.x1 + 0.5, z: HOUSE.z0 }, { x: HOUSE.x1 + 0.5, z: HOUSE.z1 }, Y_ROOF + 0.8);
+for (const d of DIST) dimSeg(d.from, d.f, 0.1);
 let dimsOn = true;
 
 // ---------- Ansichten und Animation ----------
@@ -663,7 +829,8 @@ function updateLabels() {
     v.project(camera);
     const vis = v.z < 1 && v.z > -1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
     let show = 1;
-    if (l.group === 'site' && l.minor && view !== 'eg') show = 0;
+    if (l.neighbour) show = view === 'haus' ? 1 : 0;
+    else if (l.group === 'site' && l.minor && view !== 'eg') show = 0;
     else if (l.group === 'room') show = view === l.level ? 1 : 0;
     else if (l.group === 'building') show = view === 'haus' ? 1 : 0;
     else if (l.group === 'dim') show = dimsOn && dist < 60 && (l.pos.y < 1 || vi === 3) ? 1 : 0;
@@ -702,13 +869,13 @@ function setCaption(title, text) {
 const narrow = () => innerWidth < 760;
 const far = () => (narrow() ? 1.5 : 1);
 const VIEWS = {
-  haus: () => [[-14 * far(), 17 * far(), 36 * far()], [9, 1.5, 9]],
+  haus: () => [[30 * far(), 40 * far(), 42 * far()], [9, 0, 6]],
   ug: () => [[1 * far(), 19 * far(), 26 * far()], [8.8, Y_UG, 9.5]],
   eg: () => [[1 * far(), 19 * far(), 26 * far()], [8.8, 0, 9.5]],
   og: () => [[1 * far(), 21 * far(), 26 * far()], [8.8, Y_OG, 9.5]],
 };
 const LEVEL_TEXT = {
-  haus: ['Parzelle und Haus', `${parcelArea.toFixed(0)} m² Bauland, EFH 9.60 x 9.00 m mit Carport und Garten`],
+  haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 9.60 x 9.00 m mit Carport und Garten`],
   ug: ['Untergeschoss', `Keller, Waschen, Hobby, Technik · ${fmtM2(netUG)} netto, nicht anrechenbar`],
   eg: ['Erdgeschoss', `Wohnen / Essen / Kochen, Zimmer, Dusche/WC · ${fmtM2(levelNet('eg'))} netto`],
   og: ['Obergeschoss', `Eltern, 2 Kinderzimmer, Bad, Ankleide · ${fmtM2(levelNet('og'))} netto`],
@@ -746,13 +913,13 @@ async function tour() {
   const f = far();
   setActive(null); setView('haus', false);
   setCaption('Bauland Winikerstrasse, Uster', "382 m², CHF 1'250'000, voll erschlossen");
-  if (!await fly([-30 * f, 26 * f, 50 * f], [9, 1, 9], 1600, tk)) return;
-  if (!await fly([30 * f, 22 * f, 48 * f], [9, 1, 9], 6500, tk)) return;
-  setCaption('Von der Strasse', 'Carport mit 2 Plätzen, Zugang zur Haustür, Container- und Veloplatz');
-  if (!await fly([4, 4.5, -12], [9, 1.5, 6], 3500, tk)) return;
+  if (!await fly([40 * f, 46 * f, 52 * f], [9, 0, 6], 1600, tk)) return;
+  if (!await fly([-24 * f, 44 * f, 46 * f], [9, 0, 6], 6500, tk)) return;
+  setCaption('Von der Winikerstrasse', 'Carport mit 2 Plätzen, Zugang zur Haustür, Container- und Veloplatz');
+  if (!await fly([8, 4.5, -14], [9, 1.5, 6], 3500, tk)) return;
   if (!await sleep(1500, tk)) return;
-  setCaption('Garten im Süden', 'Sitzplatz vor dem Wohnen, Rasen, Hochbeete, Hecke an der Grenze');
-  if (!await fly([16 * f, 6, 31 * f], [8, 1, 14], 3500, tk)) return;
+  setCaption('Garten im Westen', 'Sitzplatz vor dem Wohnen, Rasen, Hochbeete im spitzen Gartenteil, Hecken der Nachbarn');
+  if (!await fly([2, 9, 33], [9, 1, 13], 3500, tk)) return;
   if (!await sleep(1500, tk)) return;
   for (const k of ['og', 'eg', 'ug']) {
     setView(k, false); setCaption(...LEVEL_TEXT[k]);
@@ -844,7 +1011,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-camera.position.set(-30, 26, 50); controls.target.set(9, 1, 9);
+camera.position.set(40, 46, 52); controls.target.set(9, 0, 6);
 frame();
 window.__app = {
   stop, setView, focusRoom, camera, controls,
