@@ -6,26 +6,28 @@ Läuft direkt im Browser, ohne Build-Schritt.
 
 **Live:** https://semmrem1.github.io/winikerstrasse-3d/
 
-**Grundrisse:** https://semmrem1.github.io/winikerstrasse-3d/grundrisse.html (Situation 1:200, UG, EG, OG 1:100, druckbar als PDF)
+**Grundrisse:** https://semmrem1.github.io/winikerstrasse-3d/grundrisse.html (Situation 1:200, UG, EG Variante A und B, OG, DG 1:100, druckbar als PDF)
 
-Direkt in ein Geschoss: `?v=ug`, `?v=eg`, `?v=og` oder `?v=haus`.
+Direkt in ein Geschoss: `?v=ug`, `?v=eg`, `?v=og`, `?v=dg` oder `?v=haus`. EG-Variante: `?eg=A` oder `?eg=B`.
 
 ## Inhalt
 
-- Parzelle B3568 in der Form gemäss Katasterplan, mit Grenzpunkten, Baubereich (Grenzabstand) und Massen
-- Nahe Umgebung: Winikerstrasse mit Trottoir und Zone 30, Fussweg im Süden, angrenzende Nachbarhäuser (Grundriss gemäss Plan bzw. Luftbild, Dächer und Höhen schematisch)
-- Haus 9.60 x 9.00 m, Untergeschoss (Büro mit Lichtschacht Nord), Erdgeschoss und Obergeschoss einzeln abhebbar, Räume anklickbar mit Flächen
-- U-Treppe mit Podest vom UG bis ins OG (gleichläufig übereinander), Entrée mit Garderobe, Gäste-WC, Reduit, offener Wohn-, Ess- und Kochbereich mit Kochinsel
-- OG: Eltern-Suite (Schlafen, Ankleide, Bad en suite) und zwei Kinderzimmer mit Kinderbad, farbig markiert
-- Umgebung: Carport, Zugang, Container- und Veloplatz, Sitzplatz, Rasen, Hochbeete, Hecke
-- Kennzahlen aus der Geometrie: anrechenbare Fläche und Ausnützungsziffer, Nettoflächen, Gebäudevolumen, grobe Kosten
-- Sonnenstand für Uster mit Monatswahl und Regler für die Tageszeit
+- Parzelle B3568 in der Form gemäss Katasterplan, mit Grenzpunkten, Baubereich und Massen
+- Strenge Abstände: Grundabstand 5.0 m, Strassenabstand 6.0 m, Wegabstand 3.5 m
+- Haus: Haupthaus 8.80 x 6.55 m mit Satteldach 40° und Giebellukarne, Anbau 5.00 x 1.85 m mit Dachterrasse
+- UG: Büro mit Lichtschacht Nord, Hobby / Gäste, Keller, Technik (Sole-Wärmepumpe, Erdsonde, Kühlung), Waschen
+- EG (Raumhöhe 2.60 m) in zwei Varianten: A mit Reduit und L-Küche, B mit Kochinsel; beide mit Tisch für 8 und Wohnzimmer zum Garten
+- OG: Kind 1, Kind 2, Zimmer, Bad Kinder mit Wanne quer
+- DG: Eltern-Suite mit Schlafen, Bad (Dusche, WC, Doppellavabo), Ankleide, Galerie und Dachterrasse
+- U-Treppe mit Podest vom UG bis ins DG
+- Umgebung: Carport beim Fussweg, Zugang, Sitzplatz Südwest, Hochbeete, Erdsonde
+- PV auf beiden Dachseiten, Kennzahlen aus der Geometrie, Sonnenstand für Uster
 
 ## Annahmen
 
 Parzellenform aus dem Katasterplan abgegriffen und auf 382 m² kalibriert (Norden oben gemäss Plan). Nachbarhäuser teils aus Luftbildern geschätzt.
-Zone W2/40 (AZ 40 %, 2 Vollgeschosse), Grenzabstand 4.0 m, Grundriss und Möblierung sind Annahmen. Kosten grob mit
-CHF 900 bis 1'150 pro m³ (BKP 2) plus Umgebung, Nebenkosten und Reserve. Ohne Gewähr.
+Zone W2/40, Abstände gemäss BZO Uster Art. 29 und § 265 PBG ohne Baulinie (vom Bauamt zu bestätigen). Kosten grob mit
+CHF 900 bis 1'150 pro m³ (BKP 2) plus Umgebung, Nebenkosten, Erdsonde und Reserve. Ohne Gewähr.
 
 ## Lokal starten
 

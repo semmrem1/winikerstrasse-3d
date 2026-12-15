@@ -122,6 +122,7 @@
   <div class="btns">
     <button id="play">Tour anhalten</button>
     <button class="view on" data-v="haus">Haus</button>
+    <button class="view" data-v="dg">DG</button>
     <button class="view" data-v="og">OG</button>
     <button class="view" data-v="eg">EG</button>
     <button class="view" data-v="ug">UG</button>
@@ -133,37 +134,44 @@
   <header>
     <small>Bauland · Winikerstrasse · Uster</small>
     <h1>EFH 5.5 Zimmer</h1>
-    <p>Machbarkeitsstudie auf 382 m² · Zone W2/40 angenommen</p>
+    <p>Machbarkeitsstudie auf 382 m² · strenge Abstände (5 m / 6 m) · Satteldach</p>
     <button id="toggle">Details</button>
   </header>
-  <a id="srcLink" href="./grundrisse.html">Grundrisspläne UG, EG, OG<span>1:100 mit Massen, Situation 1:200, als PDF druckbar</span></a>
+  <a id="srcLink" href="./grundrisse.html">Grundrisspläne UG, EG (A und B), OG, DG<span>1:100 mit Massen, Situation 1:200, als PDF druckbar</span></a>
   <a id="srcLink2" href="https://www.homegate.ch/kaufen/4003633099" rel="noopener" target="_blank">Inserat auf Homegate · 4003633099 · CHF 1'250'000</a>
   <div class="kpis">
     <div><b>CHF 1'250'000</b><span>Landpreis · 382 m²</span></div>
     <div><b id="kCost"></b><span>CHF, Bau total grob</span></div>
-    <div><b id="kNet"></b><span>Netto EG + OG · <em id="kZi"></em></span></div>
+    <div><b id="kNet"></b><span>Netto EG, OG, DG · <em id="kZi"></em></span></div>
     <div><b id="kAz"></b><span>Ausnützung (max. 40 %)</span></div>
   </div>
   <div class="scroll">
     <h2>Geschosse und Räume</h2>
     <div class="chiprow">
       <button class="chip view on" data-v="haus">Haus</button>
+      <button class="chip view" data-v="dg">DG</button>
       <button class="chip view" data-v="og">OG</button>
       <button class="chip view" data-v="eg">EG</button>
       <button class="chip view" data-v="ug">UG</button>
+    </div>
+    <h2>Erdgeschoss: Variante</h2>
+    <div class="chiprow" id="egVar">
+      <button class="chip egv on" data-eg="A">A · Reduit, L-Küche</button>
+      <button class="chip egv" data-eg="B">B · Kochinsel</button>
     </div>
     <div class="legend"><span class="le">Eltern-Suite</span><span class="lk">Kinder</span></div>
     <div id="chips"></div>
     <div id="groups"></div>
     <p class="note">Inoffizielle Machbarkeitsstudie, kein Projekt und kein Angebot des Anbieters. Parzellenform aus dem Katasterplan (B3568) abgegriffen und auf 382 m² kalibriert, Ausrichtung Norden oben gemäss Plan.
       Nachbarhäuser: Grundriss gemäss Plan, wo sichtbar, sonst aus den Luftbildern geschätzt, Höhen und Dächer schematisch.
-      Zone W2/40 (AZ 40 %, 2 Vollgeschosse), Grenzabstand 4.0 m und Strassenabstand sind Annahmen.
-      Als anrechenbar gerechnet: Innenfläche von EG und OG ohne Aussenwände. Grundriss, Möblierung und Umgebung sind schematisch, Raumhöhen 2.55 m (UG 2.40 m).
+      Zone W2/40 angenommen. Abstände streng: Grundabstand 5.0 m (BZO Uster Art. 29), Strassenabstand 6.0 m und Wegabstand 3.5 m (§ 265 PBG ohne Baulinie). Mit einer Baulinie oder 4.0 m Grundabstand wäre mehr möglich.
+      Ausnützung: Innenfläche EG und OG ohne Aussenwände. Das Dachgeschoss bleibt unter der Hälfte der zulässigen Ausnützung und ist damit nach § 255 Abs. 2 PBG nicht anrechenbar (vom Bauamt zu bestätigen).
+      Raumhöhen EG 2.60 m, OG 2.50 m, UG 2.40 m, DG unter Satteldach 40° mit Kniestock 0.90 m. Grundriss, Möblierung und Umgebung sind schematisch.
       Kosten grob mit CHF 900 bis 1'150 pro m³ (BKP 2) plus Umgebung, Nebenkosten und Reserve, Stand Dezember 2026, ohne Gewähr.
       Sonnenstand berechnet für Uster jeweils am 15. des gewählten Monats, ohne Schatten von Nachbargebäuden. Quelle:
       <a href="https://www.homegate.ch/kaufen/4003633099" rel="noopener">Homegate 4003633099</a></p>
   </div>
 </aside>
-<script type="module" src="./src/main.js?v=5"></script>
+<script type="module" src="./src/main.js?v=6"></script>
 </body>
 </html>

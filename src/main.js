@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from './../vendor/OrbitControls.js';
 import {
-  R, PARCEL, PARCEL_POLY, PLAN, P, dirP, NORTH_L, EAST_L, roads, neighbours, neighboursL, ZONE, HOUSE, INNER, CORE, STAIR, SLAB, Y_UG, Y_OG, Y_ROOF, levels, site, facts,
-} from './data.js?v=5';
+  R, PARCEL, PARCEL_POLY, PLAN, P, dirP, NORTH_L, EAST_L, roads, neighbours, neighboursL, ZONE, HOUSE, MAIN, ANNEX, HOUSE_RECTS, INNER_RECTS,
+  DG_INNER, CORE, STAIR, SLAB, Y_UG, Y_OG, Y_DG, ROOF, LUKARNE, dgHeight, levels as LEVELS, egVariants, site, facts,
+} from './data.js?v=6';
 
 const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -24,21 +25,33 @@ controls.maxDistance = 110;
 controls.zoomToCursor = true;
 controls.zoomSpeed = 1.3;
 
+// EG-Variante (A: Reduit und L-Küche, B: Kochinsel), per ?eg=B wählbar
+let egVar = new URLSearchParams(location.search).get('eg') === 'B' ? 'B' : 'A';
+const [L_UG, , L_OG, L_DG] = LEVELS;
+const allLevels = [L_UG, egVariants.A, egVariants.B, L_OG, L_DG];
+const curLevels = () => [L_UG, egVariants[egVar], L_OG, L_DG];
+
 // ---------- Kennzahlen aus der Geometrie ----------
 const areaOf = (rects) => rects.reduce((s, q) => s + (q.x1 - q.x0) * (q.z1 - q.z0), 0);
 const fmtM2 = (a) => `${a.toFixed(1)} m²`;
 const chf = (n) => "CHF " + String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 const parcelArea = (() => { let a = 0; for (let i = 0; i < PARCEL_POLY.length; i++) { const p = PARCEL_POLY[i], q = PARCEL_POLY[(i + 1) % PARCEL_POLY.length]; a += p.x * q.z - q.x * p.z; } return Math.abs(a) / 2; })();
-const innerArea = areaOf([INNER]);
-const anrechenbar = innerArea * 2;   // EG + OG, Innenmass ohne Aussenwände
+const innerArea = areaOf(INNER_RECTS);
+const anrechenbar = innerArea * 2;   // EG + OG (Vollgeschosse), Innenmass ohne Aussenwände
+// DG: Fläche mit lichter Höhe über 1.5 m (Raster 5 cm)
+const dg15 = (() => { let a = 0; for (const q of DG_INNER) for (let x = q.x0 + 0.025; x < q.x1; x += 0.05) for (let z = q.z0 + 0.025; z < q.z1; z += 0.05) if (dgHeight(z, x) >= 1.5) a += 0.0025; return a; })();
+const dgLimit = parcelArea * ZONE.az / 2;   // § 255 Abs. 2 PBG: Mass pro Vollgeschoss
 const roomArea = (room) => (room.void ? 0 : areaOf(room.rects));
-const levelNet = (key) => levels.find((l) => l.key === key).rooms.reduce((s, q) => s + roomArea(q), 0);
-const netLiving = levelNet('eg') + levelNet('og');
+const levelNet = (key) => curLevels().find((l) => l.key === key).rooms.reduce((s, q) => s + roomArea(q), 0);
+const netLiving = levelNet('eg') + levelNet('og') + levelNet('dg');
 const netUG = levelNet('ug');
-const zimmer = levels.flatMap((l) => l.rooms).reduce((s, q) => s + (q.count || 0), 0);
-const volume = areaOf([HOUSE]) * ((Y_ROOF + SLAB) - (Y_UG - SLAB));   // SIA 416 GV, grob
+const zimmer = curLevels().flatMap((l) => l.rooms).reduce((s, q) => s + (q.count || 0), 0);
+// Volumen SIA 416 grob: UG bis DG-Boden plus Dachkörper über dem Haupthaus
+const T40 = Math.tan(ROOF.pitch * Math.PI / 180), halfW = (MAIN.z1 - MAIN.z0) / 2;
+const ridgeY = Y_DG + ROOF.knee + T40 * halfW;   // Unterkante First innen
+const volume = areaOf(HOUSE_RECTS) * (Y_DG - (Y_UG - SLAB)) + (MAIN.x1 - MAIN.x0) * ((MAIN.z1 - MAIN.z0) * (ROOF.knee + 0.3) + halfW * T40 * halfW);
 const bkpLo = Math.round(volume * 900 / 10000) * 10000, bkpHi = Math.round(volume * 1150 / 10000) * 10000;
-const totLo = bkpLo + 80000 + 60000 + 50000, totHi = bkpHi + 120000 + 100000 + 100000;
+const totLo = bkpLo + 80000 + 60000 + 50000 + 20000, totHi = bkpHi + 120000 + 100000 + 100000 + 35000;
 const mio = (n) => (n / 1e6).toFixed(2).replace(/0$/, '');
 // Abstände Haus - Parzellengrenzen (Lot auf die Kante)
 const footOn = (pt, a, b) => {
@@ -48,19 +61,21 @@ const footOn = (pt, a, b) => {
 };
 const [pA, pB, pC, pD] = PARCEL_POLY;
 const DIST = [
-  { name: 'Nord', from: { x: HOUSE.x0, z: 9.5 }, ...footOn({ x: HOUSE.x0, z: 9.5 }, pA, pB) },
-  { name: 'Strasse', from: { x: 8.0, z: HOUSE.z0 }, ...footOn({ x: 8.0, z: HOUSE.z0 }, pB, pC) },
-  { name: 'Süd', from: { x: HOUSE.x1, z: 9.5 }, ...footOn({ x: HOUSE.x1, z: 9.5 }, pC, pD) },
-  { name: 'Südwest', from: { x: HOUSE.x1, z: HOUSE.z1 }, ...footOn({ x: HOUSE.x1, z: HOUSE.z1 }, pD, pA) },
+  { name: 'Nord', min: ZONE.abstand, from: { x: MAIN.x0, z: 12.0 }, ...footOn({ x: MAIN.x0, z: 12.0 }, pA, pB) },
+  { name: 'Strasse', min: ZONE.strasse, from: { x: 10.5, z: MAIN.z0 }, ...footOn({ x: 10.5, z: MAIN.z0 }, pB, pC) },
+  { name: 'Fussweg', min: ZONE.weg, from: { x: MAIN.x1, z: MAIN.z0 }, ...footOn({ x: MAIN.x1, z: MAIN.z0 }, pC, pD) },
+  { name: 'Südwest', min: ZONE.abstand, from: { x: MAIN.x1, z: MAIN.z1 }, ...footOn({ x: MAIN.x1, z: MAIN.z1 }, pD, pA) },
+  { name: 'Südwest Anbau', min: ZONE.abstand, from: { x: ANNEX.x1, z: ANNEX.z1 }, ...footOn({ x: ANNEX.x1, z: ANNEX.z1 }, pD, pA) },
 ];
 const fill = {
-  DISTS: DIST.map((d) => `${d.name} ${d.d.toFixed(1)} m`).join(', '),
-  AZ_USED: `${anrechenbar.toFixed(1)} m² = AZ ${(anrechenbar / parcelArea * 100).toFixed(1)} %`,
-  NET_LIVING: `${fmtM2(netLiving)} (EG ${levelNet('eg').toFixed(1)}, OG ${levelNet('og').toFixed(1)})`,
+  DISTS: DIST.map((d) => `${d.name} ${d.d.toFixed(2)} m`).join(', '),
+  AZ_USED: `EG + OG ${fmtM2(anrechenbar)} = AZ ${(anrechenbar / parcelArea * 100).toFixed(1)} %; DG ${fmtM2(dg15)} über 1.50 m, unter ${fmtM2(dgLimit)} und damit nicht anrechenbar`,
+  NET_LIVING: `${fmtM2(netLiving)} (EG ${levelNet('eg').toFixed(1)}, OG ${levelNet('og').toFixed(1)}, DG ${levelNet('dg').toFixed(1)})`,
   NET_UG: `${fmtM2(netUG)}, nicht anrechenbar`,
   VOLUME: `ca. ${Math.round(volume / 10) * 10} m³ (SIA 416, grob)`,
   COST_BKP2: `ca. ${chf(bkpLo)} bis ${chf(bkpHi)} (900 bis 1'150/m³)`,
   COST_TOTAL: `ca. CHF ${mio(totLo)} bis ${mio(totHi)} Mio.`,
+  HEIGHTS: `Traufe ca. ${(Y_DG + ROOF.knee + 0.3).toFixed(1)} m, First ca. ${(ridgeY + 0.4).toFixed(1)} m über EG-Boden`,
 };
 
 // ---------- Licht: Sonne für Uster (47.35° N), Monat wählbar ----------
@@ -245,7 +260,7 @@ function segBox(p0, p1, w, y0, y1, material, g = siteG) {
   m.rotation.y = -Math.atan2(dz, dx); m.castShadow = m.receiveShadow = true; g.add(m);
   return m;
 }
-const houseHole = [{ x: HOUSE.x0, z: HOUSE.z0 }, { x: HOUSE.x1, z: HOUSE.z0 }, { x: HOUSE.x1, z: HOUSE.z1 }, { x: HOUSE.x0, z: HOUSE.z1 }];
+const houseHole = [{ x: MAIN.x0, z: MAIN.z0 }, { x: MAIN.x1, z: MAIN.z0 }, { x: MAIN.x1, z: MAIN.z1 }, { x: ANNEX.x1, z: MAIN.z1 }, { x: ANNEX.x1, z: ANNEX.z1 }, { x: ANNEX.x0, z: ANNEX.z1 }];
 // Umgebung: Wiese der Nachbarn, Parzelle mit Rasen
 const grassTexN = grassTex.clone(); grassTexN.repeat.set(0.35, 0.35); grassTexN.needsUpdate = true;
 const outside = mat(0xc9d2b8, { map: grassTexN, roughness: 1 });
@@ -254,7 +269,7 @@ const grassTexP = grassTex.clone(); grassTexP.repeat.set(0.4, 0.4); grassTexP.ne
 const lawnMat = mat(0xffffff, { map: grassTexP, roughness: 1 });
 siteG.add(polyMesh(PARCEL_POLY, 0, lawnMat, 0, [houseHole]));
 // Baugrube unter dem Haus (sichtbar beim Untergeschoss)
-siteG.add(plane(R(HOUSE.x0, HOUSE.x1, HOUSE.z0, HOUSE.z1), mat(0x7d6c5c), 1, 1, Y_UG - SLAB - 0.02));
+for (const q of HOUSE_RECTS) siteG.add(plane(q, mat(0x7d6c5c), 1, 1, Y_UG - SLAB - 0.02));
 
 // Winikerstrasse: Trottoir auf der Parzellenseite (1.3 m), Fahrbahn, Fussweg im Süden
 const asphalt = mat(0x6f7174, { roughness: 0.95 });
@@ -392,11 +407,11 @@ const hedge = mat(0x56744f, { flatShading: true });
 // Baubereich: Grenzabstand rundum nach innen versetzt (gestrichelt)
 const zoneG = new THREE.Group(); siteG.add(zoneG);
 const buildArea = (() => {
-  const pts = PARCEL_POLY, n = pts.length, a = ZONE.abstand;
+  const pts = PARCEL_POLY, n = pts.length, AB = [ZONE.abstand, ZONE.strasse, ZONE.weg, ZONE.abstand];
   let sgn = 0; for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; sgn += p.x * q.z - q.x * p.z; }
   const lines = pts.map((p, i) => {
     const q = pts[(i + 1) % n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
-    const nx = (sgn > 0 ? -dz : dz) / l, nz = (sgn > 0 ? dx : -dx) / l;
+    const nx = (sgn > 0 ? -dz : dz) / l, nz = (sgn > 0 ? dx : -dx) / l, a = AB[i];
     return { p: { x: p.x + nx * a, z: p.z + nz * a }, d: { x: dx / l, z: dz / l } };
   });
   return lines.map((L1, i) => {
@@ -418,49 +433,46 @@ const buildArea = (() => {
   }
 }
 
-// Parkierung: 2 Plätze unter Carport, Rasengitter, Zugang, Container
+// Parkierung: Carport für 2 Autos im Süden beim Fussweg, Zugang zur Haustür
 const paving = mat(0xd3cec4, { map: tileTex, roughness: 0.8 });
 siteG.add(plane(site.parking, mat(0xa9a59d, { map: speckTex }), 1, 1, 0.02));
-siteG.add(box(R(3.0 - 0.06, 3.0 + 0.06, 0.2, 4.9), 0.02, 0.035, mat(0xf0f0f0)));
+siteG.add(box(R((site.parking.x0 + site.parking.x1) / 2 - 0.06, (site.parking.x0 + site.parking.x1) / 2 + 0.06, site.parking.z0, site.parking.z1), 0.02, 0.035, mat(0xf0f0f0)));
 siteG.add(plane(site.path, paving, 0.6, 0.4, 0.025));
-siteG.add(plane(R(9.6, 13.6, 4.4, 5.0), paving, 0.6, 0.4, 0.025));
-siteG.add(plane(site.bins, paving, 0.6, 0.4, 0.025));
-siteG.add(plane(R(13.6, 14.2, 0.0, 2.6), paving, 0.6, 0.4, 0.025));
+siteG.add(plane(site.drive, paving, 0.6, 0.4, 0.025));
+siteG.add(plane(R(site.path.x0, site.path.x1, 0.0, 0.2), paving, 0.6, 0.4, 0.025));
 {
   const post = mat(0x3a3634), roof = mat(0x4f4b47, { roughness: 0.5 }), green = mat(0x7d9a6b, { flatShading: true });
   const p = site.parking;
   for (const x of [p.x0 + 0.05, p.x1 - 0.17]) for (const z of [p.z0 + 0.3, p.z1 - 0.2]) part(siteG, x, x + 0.12, z, z + 0.12, 0, 2.5, post);
   part(siteG, p.x0 - 0.1, p.x1 + 0.1, p.z0 + 0.1, p.z1 + 0.1, 2.5, 2.68, roof);
   part(siteG, p.x0 - 0.05, p.x1 + 0.05, p.z0 + 0.15, p.z1 + 0.05, 2.68, 2.78, green);
-  // zwei Autos
+  // zwei Autos, Front zur Strasse
   const car = (cx, color) => {
-    const body = mat(color, { roughness: 0.35, metalness: 0.3 });
-    part(siteG, cx - 0.9, cx + 0.9, 0.5, 4.75, 0.3, 0.95, body);
-    part(siteG, cx - 0.8, cx + 0.8, 1.45, 3.6, 0.95, 1.45, mat(0x2a3036, { roughness: 0.1 }));
-    for (const z of [1.2, 4.0]) for (const s of [-1, 1]) {
+    const body = mat(color, { roughness: 0.35, metalness: 0.3 }), z0 = p.z0 + 0.35;
+    part(siteG, cx - 0.9, cx + 0.9, z0, z0 + 4.25, 0.3, 0.95, body);
+    part(siteG, cx - 0.8, cx + 0.8, z0 + 0.95, z0 + 3.1, 0.95, 1.45, mat(0x2a3036, { roughness: 0.1 }));
+    for (const z of [z0 + 0.7, z0 + 3.5]) for (const s of [-1, 1]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 18), dark);
       w.rotation.z = Math.PI / 2; w.position.set(cx + s * 0.82, 0.33, z); w.castShadow = true; siteG.add(w);
     }
   };
-  car(1.7, 0x8a9399); car(4.3, 0x31475e);
-  // Container und Velos
-  for (let i = 0; i < 3; i++) part(siteG, 14.4 + i * 0.75, 15.0 + i * 0.75, 0.8, 1.5, 0.02, 1.1, mat([0x3d5a3c, 0x6b6e70, 0x2f4d73][i]));
-  for (let i = 0; i < 2; i++) part(siteG, 16.8, 17.5, 1.0 + i * 0.7, 1.1 + i * 0.7, 0.02, 1.0, mat(0x2b2b2b));
+  const mx = (p.x0 + p.x1) / 2;
+  car(mx - 1.2, 0x8a9399); car(mx + 1.2, 0x31475e);
 }
-// Sitzplatz im Süden, Lichtschacht, Gartenmöbel, Gemüsebeet, Bäume
-siteG.add(plane(site.terrace, mat(0xd5c8b0, { map: tileTex, roughness: 0.8 }), 0.6, 0.6, 0.03));
-// Lichtschächte vor den UG-Fenstern
+// Sitzplatz im Südwesten, Lichtschächte, Gartenmöbel, Hochbeete, Erdsonde, Bäume
+for (const q of site.terrace) siteG.add(plane(q, mat(0xd5c8b0, { map: tileTex, roughness: 0.8 }), 0.6, 0.6, 0.03));
 {
-  const grate = mat(0x4b4f52, { metalness: 0.6, roughness: 0.4 }), t = 0.15, y0 = Y_UG + 0.9, y1 = 0.05;
-  for (const [f, a0, a1] of levels[0].windows) {
+  const grate = mat(0x4b4f52, { metalness: 0.6, roughness: 0.4 }), t = 0.15, y0 = Y_UG + 0.9, y1 = 0.05, d = 0.9;
+  for (const [f, a0, a1, at, mode] of L_UG.windows) {
+    if (mode !== 'ls') continue;
     if (f === 's' || f === 'n') {
-      const z0 = f === 's' ? HOUSE.z1 : HOUSE.z0 - 0.9, z1 = f === 's' ? HOUSE.z1 + 0.9 : HOUSE.z0;
+      const z0 = f === 's' ? at : at - d, z1 = f === 's' ? at + d : at;
       const zf = f === 's' ? [z1, z1 + t] : [z0 - t, z0];
       part(siteG, a0 - t, a1 + t, zf[0], zf[1], y0, y1, concrete);
       part(siteG, a0 - t, a0, z0, z1, y0, y1, concrete); part(siteG, a1, a1 + t, z0, z1, y0, y1, concrete);
       for (let x = a0; x < a1 - 0.01; x += 0.1) part(siteG, x, x + 0.03, z0, z1, 0.02, 0.05, grate);
     } else {
-      const x0 = f === 'e' ? HOUSE.x1 : HOUSE.x0 - 0.9, x1 = f === 'e' ? HOUSE.x1 + 0.9 : HOUSE.x0;
+      const x0 = f === 'e' ? at : at - d, x1 = f === 'e' ? at + d : at;
       const xf = f === 'e' ? [x1, x1 + t] : [x0 - t, x0];
       part(siteG, xf[0], xf[1], a0 - t, a1 + t, y0, y1, concrete);
       part(siteG, x0, x1, a0 - t, a0, y0, y1, concrete); part(siteG, x0, x1, a1, a1 + t, y0, y1, concrete);
@@ -471,21 +483,22 @@ siteG.add(plane(site.terrace, mat(0xd5c8b0, { map: tileTex, roughness: 0.8 }), 0
 const gardenFurn = new THREE.Group(); siteG.add(gardenFurn);
 {
   const teak = mat(0xb98d5c, { roughness: 0.75 });
-  // Esstisch mit 6 Stühlen
-  part(gardenFurn, 9.4, 11.4, 15.0, 15.95, 0.71, 0.75, teak);
-  for (const [x, z] of [[9.5, 15.05], [11.25, 15.05], [9.5, 15.8], [11.25, 15.8]]) part(gardenFurn, x, x + 0.06, z, z + 0.06, 0, 0.71, teak);
-  for (const x of [9.75, 10.4, 11.05]) {
-    part(gardenFurn, x - 0.22, x + 0.22, 14.4, 14.84, 0.42, 0.46, teak); part(gardenFurn, x - 0.22, x + 0.22, 14.4, 14.45, 0.46, 0.86, teak);
-    part(gardenFurn, x - 0.22, x + 0.22, 16.11, 16.55, 0.42, 0.46, teak); part(gardenFurn, x - 0.22, x + 0.22, 16.5, 16.55, 0.46, 0.86, teak);
+  // Gartentisch mit 6 Stühlen auf dem Sitzplatz vor der Essküche
+  const tq = R(10.9, 12.9, 13.9, 14.85);
+  part(gardenFurn, tq.x0, tq.x1, tq.z0, tq.z1, 0.71, 0.75, teak);
+  for (const [x, z] of [[tq.x0 + 0.1, tq.z0 + 0.05], [tq.x1 - 0.16, tq.z0 + 0.05], [tq.x0 + 0.1, tq.z1 - 0.11], [tq.x1 - 0.16, tq.z1 - 0.11]]) part(gardenFurn, x, x + 0.06, z, z + 0.06, 0, 0.71, teak);
+  for (const x of [11.25, 11.9, 12.55]) {
+    part(gardenFurn, x - 0.22, x + 0.22, 13.3, 13.74, 0.42, 0.46, teak); part(gardenFurn, x - 0.22, x + 0.22, 13.3, 13.35, 0.46, 0.86, teak);
+    part(gardenFurn, x - 0.22, x + 0.22, 15.01, 15.45, 0.42, 0.46, teak); part(gardenFurn, x - 0.22, x + 0.22, 15.4, 15.45, 0.46, 0.86, teak);
   }
-  // Lounge
-  part(gardenFurn, 5.0, 7.2, 16.0, 16.85, 0, 0.42, fabricLight);
-  part(gardenFurn, 5.0, 7.2, 16.75, 16.95, 0.42, 0.8, fabricLight);
-  part(gardenFurn, 5.6, 6.6, 15.2, 15.7, 0, 0.35, teak);
+  // Lounge vor dem Wohnzimmer
+  part(gardenFurn, 5.4, 7.6, 16.3, 17.15, 0, 0.42, fabricLight);
+  part(gardenFurn, 5.4, 7.6, 17.05, 17.25, 0.42, 0.8, fabricLight);
+  part(gardenFurn, 6.0, 7.0, 15.4, 15.9, 0, 0.35, teak);
   // Sonnenschirm
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8), steel); pole.position.set(12.0, 1.2, 15.5);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.4, 8), steel); pole.position.set(13.3, 1.2, 15.4);
   const shade = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.45, 8, 1, true), mat(0xe9e2d3, { side: THREE.DoubleSide }));
-  shade.position.set(12.0, 2.35, 15.5); shade.castShadow = true; gardenFurn.add(pole, shade);
+  shade.position.set(13.3, 2.35, 15.4); shade.castShadow = true; gardenFurn.add(pole, shade);
   // Hochbeete
   const b = site.beet;
   for (let i = 0; i < 2; i++) {
@@ -498,6 +511,13 @@ const gardenFurn = new THREE.Group(); siteG.add(gardenFurn);
     }
   }
 }
+// Erdsonde: Schachtdeckel und Leitung zur Technik (schematisch)
+{
+  const pr = site.probe, lid = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 24), mat(0x6b6e70, { metalness: 0.5, roughness: 0.4 }));
+  lid.position.set(pr.x, 0.03, pr.z); siteG.add(lid);
+  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6, 8), mat(0x2f6f9e));
+  pipe.position.set(pr.x, -3.0, pr.z); siteG.add(pipe);
+}
 const tree = (x, z, s = 1, color = 0x6f9163) => {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * s, 0.13 * s, 1.8 * s, 8), mat(0x6e5a48));
@@ -507,51 +527,77 @@ const tree = (x, z, s = 1, color = 0x6f9163) => {
   trunk.castShadow = crown.castShadow = true;
   g.add(trunk, crown); g.position.set(x, 0, z); return g;
 };
-[[2.2, 15.5, 0.9, 0x7d9a6b], [16.2, 10.5, 0.8, 0x8a9f74], [2.0, 9.0, 0.7, 0x6f9163], [-2.0, 19.5, 1.6, 0x5f8a4f], [-6.5, 24, 1.3], [-1.5, 28, 1.2, 0x6c8f5c],
+[[2.0, 16.0, 0.9, 0x7d9a6b], [16.4, 11.0, 0.8, 0x8a9f74], [2.0, 8.0, 0.7, 0x6f9163], [-2.0, 19.5, 1.6, 0x5f8a4f], [-6.5, 24, 1.3], [-1.5, 28, 1.2, 0x6c8f5c],
   [8, 31, 1.1], [20.5, 19.5, 1.2], [23.5, 25, 1.0, 0xd9a6c0], [27, -14, 1.1, 0xd9a6c0], [12, -16, 1.3], [-4, -15, 1.0], [-30, 16, 1.3], [44, -2, 1.2], [18, 36, 1.4]]
   .forEach(([x, z, s, c]) => siteG.add(tree(x, z, s, c)));
 
 // ---------- Geschosse ----------
 const CELL = 0.05;
-const levelGroups = [];      // pro Geschoss: { group, furn, roomMats, level }
-const roomMats = {};
+const levelGroups = [];      // pro Geschoss bzw. EG-Variante: { group, furn, level }
+const roomMats = {};         // Raum-ID -> Materialien (EG-Varianten teilen sich IDs)
 const pickTargets = [];
 
-function winRect(face, a0, a1) {
-  if (face === 's') return R(a0, a1, INNER.z1, HOUSE.z1);
-  if (face === 'n') return R(a0, a1, HOUSE.z0, INNER.z0);
-  if (face === 'w') return R(HOUSE.x0, INNER.x0, a0, a1);
-  return R(INNER.x1, HOUSE.x1, a0, a1);
+// Fensteröffnung in der Aussenwand: Fassade, Bereich entlang der Fassade, Lage der Aussenflucht
+function winRect(face, a0, a1, at) {
+  if (face === 's') return R(a0, a1, at - 0.35, at);
+  if (face === 'n') return R(a0, a1, at, at + 0.35);
+  if (face === 'w') return R(at, at + 0.35, a0, a1);
+  return R(at - 0.35, at, a0, a1);
 }
+const capOf = (m) => [m, m, capMat, m, m, m];
 
 function buildLevel(L) {
-  const group = new THREE.Group(); group.name = L.key;
+  const group = new THREE.Group(); group.name = L.key + (L.variant || '');
   const furn = new THREE.Group(); group.add(furn);
-  const y = L.y, h = L.h, isUG = L.key === 'ug';
+  const y = L.y, h = L.h, isUG = L.key === 'ug', isDG = L.key === 'dg';
+  const houseR = isDG ? [MAIN] : HOUSE_RECTS, innerR = isDG ? DG_INNER : INNER_RECTS;
+  const bb = isDG ? MAIN : HOUSE;
+  // lichte Höhe an einer Stelle (im DG durch das Dach begrenzt)
+  const hAt = (x, z) => (L.roofed ? Math.min(h, dgHeight(z, x)) : h);
+  // Wandstück von y0 (relativ) bis unter Decke bzw. Dach; im DG in Streifen entlang z
+  const column = (q, y0, m) => {
+    if (!L.roofed) { if (h > y0) group.add(box(q, y + y0, y + h, m)); return; }
+    // an den Lukarnenkanten teilen, dann in Streifen entlang z
+    const xs = [q.x0, ...[LUKARNE.x0, LUKARNE.x1].filter((x) => x > q.x0 + 0.01 && x < q.x1 - 0.01), q.x1];
+    const n = Math.max(1, Math.ceil((q.z1 - q.z0) / 0.2));
+    for (let i = 0; i < xs.length - 1; i++) {
+      const xa = xs[i] + 0.01, xb = xs[i + 1] - 0.01;
+      for (let k = 0; k < n; k++) {
+        const za = q.z0 + (q.z1 - q.z0) * k / n, zb = q.z0 + (q.z1 - q.z0) * (k + 1) / n;
+        const top = Math.max(hAt(xa, za), hAt(xa, zb), hAt(xb, za), hAt(xb, zb));
+        if (top > y0 + 0.01) group.add(box(R(xs[i], xs[i + 1], za, zb), y + y0, y + top, m));
+      }
+    }
+  };
   const allRooms = L.rooms.flatMap((q) => q.rects);
-  const wins = L.windows.map(([f, a0, a1, mode]) => ({ f, a0, a1, mode, q: winRect(f, a0, a1) }));
-  const door = L.door ? winRect(L.door[0], L.door[1], L.door[2]) : null;
+  const wins = L.windows.map(([f, a0, a1, at, mode]) => ({ f, a0, a1, mode, q: winRect(f, a0, a1, at) }));
+  const door = L.door ? winRect(...L.door) : null;
   const stair = L.rooms.find((q) => q.stair || q.void);
-  // Bodenplatte bzw. Decke darunter, mit Treppenauge
-  const slabRects = isUG ? [HOUSE] : minus(HOUSE, CORE);
-  for (const q of slabRects) { const m = box(q, y - SLAB, y, slabMat); group.add(m); }
-  // Böden der Räume
+  // Bodenplatte mit Treppenauge (UG ohne)
+  const slabRects = isUG ? HOUSE_RECTS : [...minus(MAIN, CORE), ANNEX];
+  for (const q of slabRects) group.add(box(q, y - SLAB, y, slabMat));
+  // Böden der Räume, Plattenzonen darüber
+  const tex = (f) => (f === 'parkett' ? [4.6, 2.2] : f === 'beton' ? [3, 3] : [0.6, 0.6]);
   for (const room of L.rooms) {
-    if (room.void || room.open) continue;
-    const m = M[room.floor].clone(); roomMats[room.id] = m;
-    const [tx, tz] = room.floor === 'parkett' ? [3.8, 1.52] : room.floor === 'beton' ? [3, 3] : [0.6, 0.6];
-    for (const q of room.rects) { const p = plane(q, m, tx, tz, y + 0.015); p.userData.room = room.id; group.add(p); pickTargets.push(p); }
+    if (room.void) continue;
+    const m = M[room.floor].clone(); (roomMats[room.id] = roomMats[room.id] || []).push(m);
+    const [tx, tz] = tex(room.floor);
+    for (const q of room.rects) {
+      const p = plane(q, m, tx, tz, y + 0.015);
+      p.userData = { room: room.id, level: L.key, variant: L.variant }; group.add(p); pickTargets.push(p);
+    }
   }
+  for (const q of L.tiles || []) group.add(plane(q, M.platten, 0.6, 0.6, y + 0.02));
   // Wände aus einem 5-cm-Raster
   const typeAt = (x, z) => {
-    if (!inRect(x, z, HOUSE)) return 0;
+    if (!inAny(x, z, houseR)) return 0;
     if (inAny(x, z, allRooms) || inAny(x, z, L.openings)) return 0;
     if (wins.some((w) => inRect(x, z, w.q))) return 3;
     if (door && inRect(x, z, door)) return 3;
-    return inRect(x, z, INNER) ? 2 : 1;
+    return inAny(x, z, innerR) ? 2 : 1;
   };
-  const nx = Math.round((HOUSE.x1 - HOUSE.x0) / CELL), nz = Math.round((HOUSE.z1 - HOUSE.z0) / CELL);
-  const cellType = (i, j) => typeAt(HOUSE.x0 + (i + 0.5) * CELL, HOUSE.z0 + (j + 0.5) * CELL);
+  const nx = Math.round((bb.x1 - bb.x0) / CELL), nz = Math.round((bb.z1 - bb.z0) / CELL);
+  const cellType = (i, j) => typeAt(bb.x0 + (i + 0.5) * CELL, bb.z0 + (j + 0.5) * CELL);
   const runs = []; let open = new Map();
   for (let j = 0; j <= nz; j++) {
     const next = new Map();
@@ -571,18 +617,23 @@ function buildLevel(L) {
   }
   const extMat = isUG ? ugWallMat : facadeMat;
   for (const q of runs) {
-    const r = R(HOUSE.x0 + q.i0 * CELL, HOUSE.x0 + q.i1 * CELL, HOUSE.z0 + q.j0 * CELL, HOUSE.z0 + q.j1 * CELL);
-    const m = q.t === 1 ? extMat : innerWallMat;
-    group.add(box(r, y, y + h, [m, m, capMat, m, m, m]));
+    const r = R(bb.x0 + q.i0 * CELL, bb.x0 + q.i1 * CELL, bb.z0 + q.j0 * CELL, bb.z0 + q.j1 * CELL);
+    column(r, 0, L.roofed && q.t === 1 ? extMat : capOf(q.t === 1 ? extMat : innerWallMat));
   }
-  // Fenster: Brüstung, Sturz, Glas, Rahmen
+  // Fenster und Türen: Brüstung, Sturz, Glas, Rahmen
   for (const w of wins) {
-    const full = w.mode ? w.mode === 'full' : (!isUG && L.key === 'eg' && (w.f === 's' || ((w.f === 'w' || w.f === 'e') && w.a0 >= 9.25)));
-    const sill = isUG ? h - 0.95 : full ? 0 : 0.9, top = isUG ? h - 0.15 : h - 0.25;
-    const q = w.q, cap = [extMat, extMat, capMat, extMat, extMat, extMat];
-    if (sill > 0) group.add(box(q, y, y + sill, cap));
-    group.add(box(q, y + top, y + h, cap));
-    const alongX = w.f === 's' || w.f === 'n';
+    const q = w.q, alongX = w.f === 's' || w.f === 'n';
+    let sill = 0.9, top = h - 0.25;
+    if (w.mode === 'ls') { sill = h - 0.95; top = h - 0.15; }
+    if (w.mode === 'full') sill = 0;
+    if (w.mode === 'door') { sill = 0; top = 2.2; }
+    if (w.mode === 'gable') {
+      sill = 0.45;
+      const lo = Math.min(hAt(q.x0, q.z0), hAt(q.x1, q.z1), hAt(q.x0, q.z1), hAt(q.x1, q.z0));
+      top = Math.min(2.3, lo - 0.15);
+    }
+    if (sill > 0) group.add(box(q, y, y + sill, capOf(extMat)));
+    column(q, top, capOf(extMat));
     const mid = alongX ? (q.z0 + q.z1) / 2 : (q.x0 + q.x1) / 2;
     const thin = alongX ? R(q.x0, q.x1, mid - 0.02, mid + 0.02) : R(mid - 0.02, mid + 0.02, q.z0, q.z1);
     const g = box(thin, y + sill, y + top, glassMat); g.castShadow = false; g.receiveShadow = false; group.add(g);
@@ -596,15 +647,14 @@ function buildLevel(L) {
     }
   }
   if (door) {
-    group.add(box(door, y + 2.2, y + h, [extMat, extMat, capMat, extMat, extMat, extMat]));
+    group.add(box(door, y + 2.2, y + h, capOf(extMat)));
     const mid = (door.z0 + door.z1) / 2;
     group.add(box(R(door.x0 + 0.05, door.x1 - 0.05, mid - 0.03, mid + 0.03), y, y + 2.2, mat(0x5b4636, { roughness: 0.5 })));
-    // Vordach
-    group.add(box(R(door.x0 - 0.6, door.x1 + 0.6, HOUSE.z0 - 1.3, HOUSE.z0), y + 2.45, y + 2.6, mat(0xdcd6cc)));
+    group.add(box(R(door.x0 - 0.7, door.x1 + 0.7, MAIN.z0 - 1.3, MAIN.z0), y + 2.45, y + 2.6, mat(0xdcd6cc)));
   }
   // U-Treppe: 16 Steigungen, 2 Läufe à 7 Auftritte (25 cm) plus Podest, Mittelwand
   if (stair && stair.stair) {
-    const H = L.key === 'ug' ? (0 - Y_UG) : Y_OG, r = H / 16, run = 0.25, th = 0.2;
+    const H = isUG ? -Y_UG : L.key === 'eg' ? Y_OG : Y_DG - Y_OG, r = H / 16, run = 0.25, th = 0.2;
     const fw = STAIR.flightW, fe = STAIR.flightE, ld = STAIR.landing;
     for (let i = 0; i < 7; i++) {
       const z1 = fw.z1 - i * run, top = y + (i + 1) * r;
@@ -615,19 +665,30 @@ function buildLevel(L) {
       const z0 = fe.z0 + i * run, top = y + (9 + i) * r;
       group.add(box(R(fe.x0, fe.x1, z0, z0 + run), top - th, top, i % 2 ? oak : wood));
     }
-    // Mittelwand zwischen den Läufen und Handlauf
-    group.add(box(STAIR.wall, y, y + h, [innerWallMat, innerWallMat, capMat, innerWallMat, innerWallMat, innerWallMat]));
+    group.add(box(STAIR.wall, y, y + h, capOf(innerWallMat)));
   }
   if (stair && stair.void) {
-    // Glasgeländer am Treppenauge über dem westlichen Lauf (Antritt EG), Handlauf
     group.add(box(R(STAIR.flightW.x0, STAIR.flightW.x1 + 0.12, CORE.z1 - 0.04, CORE.z1), y, y + 1.0, glassMat));
     group.add(box(R(STAIR.flightW.x0, STAIR.flightW.x1 + 0.12, CORE.z1 - 0.05, CORE.z1 + 0.01), y + 1.0, y + 1.04, steel));
   }
-  furnish(L.key, furn, y);
+  if (isDG) {
+    // Dachterrasse auf dem Anbau: Holzrost, Glasgeländer
+    group.add(plane(R(ANNEX.x0 + 0.1, ANNEX.x1 - 0.1, ANNEX.z0, ANNEX.z1 - 0.1), wood, 1, 1, y + 0.04));
+    const a = ANNEX, gl = (q) => { const m = box(q, y, y + 1.05, glassMat); m.castShadow = false; group.add(m); group.add(box(R(q.x0, q.x1, q.z0, q.z1), y + 1.05, y + 1.09, steel)); };
+    gl(R(a.x0, a.x1, a.z1 - 0.06, a.z1)); gl(R(a.x0, a.x0 + 0.06, a.z0, a.z1)); gl(R(a.x1 - 0.06, a.x1, a.z0, a.z1));
+    // Seitenwände der Giebellukarne vom Dach bis Traufe Lukarne
+    for (const x0 of [LUKARNE.x0, LUKARNE.x1 - 0.15]) {
+      for (let z = LUKARNE.z0; z < LUKARNE.z1 - 0.01; z += 0.2) {
+        const lo = ROOF.knee + Math.tan(ROOF.pitch * Math.PI / 180) * (MAIN.z1 - Math.min(LUKARNE.z1, z + 0.2));
+        if (lo < 2.5) group.add(box(R(x0, x0 + 0.15, z, Math.min(LUKARNE.z1, z + 0.2)), y + lo - 0.3, y + 2.5, facadeMat));
+      }
+    }
+  }
+  furnish(L, furn, y);
   return { group, furn, level: L };
 }
 
-// ---------- Möblierung ----------
+// ---------- Möblierung (aus den Daten) ----------
 function table(g, q, y, top, leg, hh = 0.75) {
   part(g, q.x0, q.x1, q.z0, q.z1, y + hh - 0.045, y + hh, top);
   for (const x of [q.x0 + 0.06, q.x1 - 0.12]) for (const z of [q.z0 + 0.06, q.z1 - 0.12]) part(g, x, x + 0.06, z, z + 0.06, y, y + hh - 0.045, leg);
@@ -661,104 +722,146 @@ function shelf(g, q, y, hh = 2.0) {
   for (let k = 1; k <= 4; k++) part(g, q.x0, q.x1, q.z0, q.z1, y + hh * k / 4 - 0.03, y + hh * k / 4, wood);
   for (const x of [q.x0, q.x1 - 0.04]) part(g, x, x + 0.04, q.z0, q.z1, y, y + hh, steel);
 }
-const wardrobe = (g, q, y, hh = 2.3) => part(g, q.x0, q.x1, q.z0, q.z1, y, y + hh, front);
-function wc(g, x, z, y, facing) {
-  const q = facing === 'e' || facing === 'w' ? R(x, x + 0.55, z - 0.19, z + 0.19) : R(x - 0.19, x + 0.19, z, z + 0.55);
-  part(g, q.x0, q.x1, q.z0, q.z1, y + 0.2, y + 0.42, white);
-}
-function furnish(key, g, y) {
-  if (key === 'eg') {
-    // Entrée: Garderobenschrank, Sitzbank, Spiegel
-    wardrobe(g, R(9.45, 10.05, 5.5, 7.3), y);
-    part(g, 9.45, 9.9, 7.35, 8.25, y, y + 0.45, oak);
-    part(g, 9.45, 9.48, 7.4, 8.2, y + 1.0, y + 2.0, mat(0xd4e3ea, { roughness: 0.05, metalness: 0.2 }));
-    for (const z of [7.5, 7.75, 8.0]) part(g, 9.45, 9.55, z, z + 0.04, y + 1.7, y + 1.75, steel);
-    // Gäste-WC und Abstellraum
-    wc(g, 13.25 - 0.55, 6.15, y, 'w');
-    part(g, 12.3, 12.75, 5.35, 5.7, y + 0.6, y + 0.85, white);
-    shelf(g, R(12.85, 13.25, 7.15, 8.3), y, 2.2);
-    // Reduit hinter der Küche
-    shelf(g, R(4.35, 4.8, 5.5, 6.9), y, 2.2); shelf(g, R(6.3, 6.75, 5.5, 6.9), y, 2.2);
-    // Küche: Hochschränke in der Nische, Zeile an der Nordwand mit Spüle unter dem Fenster, Kochinsel 2.20 m
-    part(g, 4.35, 4.95, 7.1, 8.5, y, y + 2.25, front); part(g, 6.15, 6.75, 7.1, 8.35, y, y + 2.25, front);
-    part(g, 4.35, 4.95, 8.5, 11.5, y, y + 0.88, front); part(g, 4.35, 5.0, 8.5, 11.5, y + 0.88, y + 0.91, stone);
-    part(g, 4.45, 4.85, 9.7, 10.3, y + 0.911, y + 0.915, steel);
-    part(g, 6.05, 7.15, 9.5, 11.7, y, y + 0.88, front); part(g, 6.0, 7.2, 9.45, 11.75, y + 0.88, y + 0.91, stone);
-    part(g, 6.3, 6.9, 10.2, 11.0, y + 0.911, y + 0.915, mat(0x14161a, { roughness: 0.12 }));
-    // Esstisch 2.40 x 1.00 m für 8 Personen, in Linie zur Insel
-    table(g, R(7.95, 10.35, 10.9, 11.9), y, oak, dark);
-    for (const x of [8.25, 8.85, 9.45, 10.05]) { chair(g, x, 10.66, 's', y); chair(g, x, 12.14, 'n', y); }
-    // Wohnen im Süden: Sofa mit Blick zum Garten, 2 Sessel, Salontisch, Teppich
-    part(g, 10.8, 13.2, 10.9, 13.2, y + 0.016, y + 0.024, mat(0xc9bfae));
-    part(g, 10.9, 13.2, 9.9, 10.85, y, y + 0.42, fabric); part(g, 10.9, 13.2, 9.9, 10.1, y + 0.42, y + 0.82, fabric);
-    part(g, 11.5, 12.6, 11.3, 12.0, y, y + 0.38, oak);
-    for (const x of [11.0, 12.3]) { part(g, x, x + 0.8, 12.5, 13.3, y, y + 0.42, fabricLight); part(g, x, x + 0.8, 13.1, 13.3, y + 0.42, y + 0.8, fabricLight); }
-  }
-  if (key === 'og') {
-    // Bad Eltern (en suite): begehbare Dusche, Doppellavabo, WC
-    const sg = box(R(5.35, 5.39, 6.0, 7.05), y, y + 2.0, glassMat); sg.castShadow = false; g.add(sg);
-    part(g, 4.35, 5.35, 5.35, 7.05, y, y + 0.02, white);
-    part(g, 6.25, 6.75, 6.3, 7.7, y + 0.45, y + 0.85, white); part(g, 6.72, 6.75, 6.4, 7.6, y + 1.1, y + 1.9, mat(0xd4e3ea, { roughness: 0.05, metalness: 0.2 }));
-    wc(g, 5.95, 5.35, y, 'n');
-    // Ankleide: Schrankwand
-    wardrobe(g, R(6.15, 6.75, 8.5, 9.7), y);
-    shelf(g, R(4.35, 4.75, 8.55, 8.75), y, 1.8);
-    // Eltern: Doppelbett, Nachttische, Sideboard
-    bed(g, R(6.5, 8.6, 10.85, 12.65), y, 'e', 0xd9cbb5);
-    for (const z of [10.35, 12.75]) part(g, 8.15, 8.6, z, z + 0.42, y, y + 0.5, wood);
-    part(g, 4.4, 4.85, 10.6, 12.4, y, y + 0.75, front);
-    // Kind 1
-    bed(g, R(12.25, 13.25, 6.25, 8.25), y, 'n', 0xc8d6c9);
-    table(g, R(10.2, 11.6, 5.35, 5.95), y, wood, dark, 0.74); chair(g, 10.9, 6.25, 'n', y);
-    wardrobe(g, R(9.45, 10.05, 5.9, 8.2), y);
-    // Bad Kinder: Badewanne mit Brause, Lavabo, WC
-    part(g, 8.75, 9.5, 11.95, 13.65, y, y + 0.56, white);
-    part(g, 8.83, 9.42, 12.03, 13.57, y + 0.5, y + 0.565, mat(0xe9eef0, { roughness: 0.1 }));
-    part(g, 8.75, 9.2, 10.4, 11.1, y + 0.45, y + 0.85, white);
-    wc(g, 10.4 - 0.55, 11.6, y, 'w');
-    // Kind 2
-    bed(g, R(12.25, 13.25, 10.95, 12.95), y, 'n', 0xe3c9b5);
-    table(g, R(10.7, 12.1, 13.05, 13.65), y, wood, dark, 0.74); chair(g, 11.4, 12.75, 's', y);
-    wardrobe(g, R(10.55, 11.15, 10.0, 11.8), y);
-  }
-  if (key === 'ug') {
-    shelf(g, R(4.35, 4.85, 5.5, 8.2), y); shelf(g, R(4.9, 6.6, 5.35, 5.85), y);
-    // Waschen
-    part(g, 12.65, 13.25, 5.45, 6.05, y, y + 1.7, mat(0xf4f4f2, { roughness: 0.35 }));
-    part(g, 12.7, 13.25, 7.7, 8.3, y + 0.6, y + 0.9, steel);
-    for (const x of [9.9, 10.5, 11.1, 11.7]) part(g, x, x + 0.02, 5.8, 8.0, y + 1.9, y + 1.92, mat(0xffffff));
-    // Büro: Pult unter dem Lichtschacht, Stuhl, Regal
-    table(g, R(4.4, 5.1, 10.5, 12.6), y, wood, dark, 0.74);
-    part(g, 4.48, 4.52, 11.0, 11.6, y + 0.8, y + 1.15, mat(0x1a1c1f)); part(g, 4.48, 4.52, 11.7, 12.3, y + 0.8, y + 1.15, mat(0x1a1c1f));
-    chair(g, 5.5, 11.6, 'w', y);
-    shelf(g, R(7.5, 8.0, 10.1, 12.4), y, 2.0);
-    // Hobby / Gäste: Schlafsofa, Tischchen
-    part(g, 8.25, 10.2, 12.85, 13.6, y, y + 0.42, fabric); part(g, 8.25, 10.2, 13.4, 13.6, y + 0.42, y + 0.8, fabric);
-    // Technik: Wärmepumpe, Speicher, Verteilung
-    part(g, 12.25, 13.15, 12.5, 13.5, y, y + 1.35, mat(0xdfe3e6, { roughness: 0.4 }));
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 1.9, 24), white); tank.position.set(11.5, y + 0.95, 13.2); tank.castShadow = true; g.add(tank);
-    part(g, 11.05, 11.2, 10.4, 11.4, y + 0.9, y + 1.9, mat(0x9aa0a6));
-    part(g, 11.6, 12.6, 9.9, 10.2, y + 0.4, y + 1.8, mat(0xcfd5d9));
+// Rückenlehne entlang einer Seite eines Rechtecks
+const sideStrip = (q, side, d) => ({ n: R(q.x0, q.x1, q.z0, q.z0 + d), s: R(q.x0, q.x1, q.z1 - d, q.z1), w: R(q.x0, q.x0 + d, q.z0, q.z1), e: R(q.x1 - d, q.x1, q.z0, q.z1) }[side]);
+const mirrorMat = mat(0xd4e3ea, { roughness: 0.05, metalness: 0.2 });
+const ceramic = mat(0xf2f2f0, { roughness: 0.25 });
+const DUVETS = [0xd9cbb5, 0xc8d6c9, 0xe3c9b5, 0xc9d3de];
+function furnItem(g, f, y, i) {
+  const q = f, w = q.x1 - q.x0, d = q.z1 - q.z0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
+  const top = (insetA, insetB, m) => {
+    const alongX = w >= d;
+    const r = alongX ? R(insetA, insetB, q.z0 + 0.1, q.z1 - 0.1) : R(q.x0 + 0.1, q.x1 - 0.1, insetA, insetB);
+    part(g, r.x0, r.x1, r.z0, r.z1, y + 0.91, y + 0.915, m);
+  };
+  switch (f.t) {
+    case 'shelf': shelf(g, q, y, 2.0); break;
+    case 'wardrobe': part(g, q.x0, q.x1, q.z0, q.z1, y, y + (f.h || 2.3), front); break;
+    case 'tall': part(g, q.x0, q.x1, q.z0, q.z1, y, y + (f.h || 2.25), front); break;
+    case 'wp': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 1.25, mat(0xdfe3e6, { roughness: 0.4 })); part(g, q.x0 + 0.1, q.x1 - 0.1, q.z1 - 0.01, q.z1, y + 0.3, y + 1.0, dark); break;
+    case 'tank': { const t = new THREE.Mesh(new THREE.CylinderGeometry(Math.min(w, d) / 2, Math.min(w, d) / 2, 1.9, 24), white); t.position.set(cx, y + 0.95, cz); t.castShadow = true; g.add(t); break; }
+    case 'box': part(g, q.x0, q.x1, q.z0, q.z1, y + 0.8, y + 1.7, mat(0x9aa0a6)); break;
+    case 'wm': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 1.75, mat(0xf4f4f2, { roughness: 0.35 })); break;
+    case 'basin': part(g, q.x0, q.x1, q.z0, q.z1, y + 0.62, y + 0.85, ceramic); break;
+    case 'basin2': part(g, q.x0, q.x1, q.z0, q.z1, y + 0.45, y + 0.85, ceramic); { const m = sideStrip(q, 'w', 0.02); part(g, m.x0, m.x1, m.z0, m.z1, y + 1.05, y + 1.9, mirrorMat); } break;
+    case 'mirror': part(g, q.x0, q.x1, q.z0, q.z1, y + 1.0, y + 2.0, mirrorMat); break;
+    case 'desk': table(g, q, y, wood, dark, 0.74); break;
+    case 'table': table(g, q, y, oak, dark); break;
+    case 'coffee': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.38, oak); break;
+    case 'side': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.5, wood); break;
+    case 'sideboard': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.75, front); break;
+    case 'rug': part(g, q.x0, q.x1, q.z0, q.z1, y + 0.016, y + 0.024, mat(0xc9bfae)); break;
+    case 'chair': chair(g, cx, cz, f.dir, y); break;
+    case 'sofa': case 'armchair': case 'bench': {
+      const m = f.t === 'sofa' ? fabric : f.t === 'armchair' ? fabricLight : oak;
+      part(g, q.x0, q.x1, q.z0, q.z1, y, y + (f.t === 'bench' ? 0.45 : 0.42), m);
+      const b = sideStrip(q, f.back, f.t === 'bench' ? 0.08 : 0.2); part(g, b.x0, b.x1, b.z0, b.z1, y + 0.42, y + (f.t === 'bench' ? 0.9 : 0.82), m);
+      break;
+    }
+    case 'counter': case 'island': {
+      part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.88, front); part(g, q.x0 - 0.02, q.x1 + 0.02, q.z0 - 0.02, q.z1 + 0.02, y + 0.88, y + 0.91, stone);
+      const a0 = w >= d ? q.x0 : q.z0, a1 = w >= d ? q.x1 : q.z1;
+      if (f.sink) top(f.sink[0], f.sink[1], steel);
+      if (f.cook) { const c = (a0 + a1) / 2; top(c - 0.4, c + 0.4, mat(0x14161a, { roughness: 0.12 })); }
+      break;
+    }
+    case 'bed': bed(g, q, y, f.head, DUVETS[i % DUVETS.length]); break;
+    case 'wc': part(g, q.x0, q.x1, q.z0, q.z1, y + 0.2, y + 0.42, white); { const b = sideStrip(q, { w: 'e', e: 'w', n: 's', s: 'n' }[f.dir], 0.12); part(g, b.x0, b.x1, b.z0, b.z1, y + 0.42, y + 0.95, white); } break;
+    case 'tub': part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.56, white); part(g, q.x0 + 0.08, q.x1 - 0.08, q.z0 + 0.08, q.z1 - 0.08, y + 0.5, y + 0.565, mat(0xe9eef0, { roughness: 0.1 })); break;
+    case 'shower': {
+      part(g, q.x0, q.x1, q.z0, q.z1, y, y + 0.025, white);
+      const s = sideStrip(q, f.glass, 0.03), m = box(R(s.x0, s.x1, s.z0, s.z1), y, y + 2.0, glassMat); m.castShadow = false; g.add(m);
+      break;
+    }
+    default: break;
   }
 }
+function furnish(L, g, y) { (L.furn || []).forEach((f, i) => furnItem(g, f, y, i)); }
 
-for (const L of levels) {
+for (const L of allLevels) {
   const lg = buildLevel(L);
-  scene.add(lg.group); levelGroups.push(lg);
+  levelGroups.push(lg);
 }
-// Dach: Flachdach begrünt mit Brüstung und PV
+const lgOf = (key, variant) => levelGroups.find((lg) => lg.level.key === key && (!variant || lg.level.variant === variant));
+const egWrap = new THREE.Group(); egWrap.add(lgOf('eg', 'A').group, lgOf('eg', 'B').group);
+scene.add(lgOf('ug').group, egWrap, lgOf('og').group, lgOf('dg').group);
+function applyVariant() {
+  lgOf('eg', 'A').group.visible = egVar === 'A';
+  lgOf('eg', 'B').group.visible = egVar === 'B';
+}
+applyVariant();
+
+// ---------- Satteldach mit Giebellukarne, PV auf beiden Dachseiten ----------
 const roofG = new THREE.Group(); scene.add(roofG);
+const roofMat = mat(0x4b4542, { roughness: 0.8 });
+let pvCount = 0;
 {
-  roofG.add(box(HOUSE, Y_ROOF, Y_ROOF + SLAB, slabMat));
-  roofG.add(box(R(HOUSE.x0 + 0.25, HOUSE.x1 - 0.25, HOUSE.z0 + 0.25, HOUSE.z1 - 0.25), Y_ROOF + SLAB, Y_ROOF + SLAB + 0.08, mat(0x9aa58a)));
-  const P = 0.25, top = Y_ROOF + SLAB + 0.35;
-  for (const q of [R(HOUSE.x0, HOUSE.x1, HOUSE.z0, HOUSE.z0 + P), R(HOUSE.x0, HOUSE.x1, HOUSE.z1 - P, HOUSE.z1),
-    R(HOUSE.x0, HOUSE.x0 + P, HOUSE.z0, HOUSE.z1), R(HOUSE.x1 - P, HOUSE.x1, HOUSE.z0, HOUSE.z1)]) roofG.add(box(q, Y_ROOF + SLAB, top, facadeMat));
+  const t = 0.3, a = ROOF.pitch * Math.PI / 180, T = Math.tan(a);
+  const x0 = MAIN.x0 - ROOF.gable, x1 = MAIN.x1 + ROOF.gable;
+  const yEave = Y_DG + ROOF.knee, yRidge = yEave + T * halfW;
+  // Dachfläche als Platte: Unterkante von (za, ya) nach (zb, yb), Dicke t nach aussen
+  const slope = (za, ya, zb, yb, xa, xb, th, m, g = roofG) => {
+    const ang = Math.atan2(yb - ya, zb - za), len = Math.hypot(zb - za, yb - ya);
+    const o = new THREE.Mesh(new THREE.BoxGeometry(xb - xa, th, len), m);
+    const nY = Math.cos(ang), nZ = -Math.sin(ang);
+    o.rotation.x = -ang;
+    o.position.set((xa + xb) / 2, (ya + yb) / 2 + nY * th / 2, (za + zb) / 2 + nZ * th / 2);
+    o.castShadow = o.receiveShadow = true; g.add(o); return { ang, len, nY, nZ };
+  };
+  const zr = ROOF.zr, over = ROOF.over;
+  const near = { za: MAIN.z0 - over, ya: yEave - T * over, zb: zr, yb: yRidge };
+  const far = { za: zr, ya: yRidge, zb: MAIN.z1 + over, yb: yEave - T * over };
+  const sn = slope(near.za, near.ya, near.zb, near.yb, x0, x1, t, roofMat);
+  // Gartenseite mit Aussparung für die Lukarne
+  const yAt = (P0, z) => P0.ya + (P0.yb - P0.ya) * (z - P0.za) / (P0.zb - P0.za);
+  const lx0 = LUKARNE.x0 - 0.02, lx1 = LUKARNE.x1 + 0.02, lz = LUKARNE.z0 + 0.1;
+  const sf = slope(far.za, far.ya, far.zb, far.yb, x0, lx0, t, roofMat);
+  slope(far.za, far.ya, far.zb, far.yb, lx1, x1, t, roofMat);
+  slope(far.za, far.ya, lz, yAt(far, lz), lx0, lx1, t, roofMat);
+  roofG.add(box(R(x0, x1, zr - 0.2, zr + 0.2), yRidge + 0.12, yRidge + 0.44, mat(0x3a3634)));
+  // Punkt auf der Dachoberfläche bei z (nahe bzw. ferne Seite)
+  const surf = (s, P0, z) => {
+    const k = (z - P0.za) / (P0.zb - P0.za);
+    return { y: P0.ya + (P0.yb - P0.ya) * k + s.nY * t, z: z + s.nZ * t };
+  };
+  const patch = (s, P0, q, th, m, lift) => {
+    const A = surf(s, P0, q.z0), B = surf(s, P0, q.z1);
+    slope(A.z + s.nZ * lift, A.y + s.nY * lift, B.z + s.nZ * lift, B.y + s.nY * lift, q.x0, q.x1, th, m);
+  };
+  // Dachfenster
+  const skyMat = mat(0x22303a, { roughness: 0.1, metalness: 0.3 });
+  for (const q of L_DG.roofWindows) patch(q.z1 <= zr ? sn : sf, q.z1 <= zr ? near : far, q, 0.06, skyMat, 0.0);
+  // PV-Module 1.13 x 1.72 m, hochkant, beide Dachseiten (Ostnordost und Westsüdwest)
   const pv = mat(0x10203c, { roughness: 0.2, metalness: 0.4 });
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-    const p = box(R(5.0 + j * 2.0, 6.8 + j * 2.0, 6.2 + i * 1.8, 7.3 + i * 1.8), Y_ROOF + SLAB + 0.2, Y_ROOF + SLAB + 0.25, pv);
-    p.rotation.x = -0.18; roofG.add(p);
+  const hit = (q, list) => list.some((r) => q.x0 < r.x1 + 0.03 && q.x1 > r.x0 - 0.03 && q.z0 < r.z1 + 0.03 && q.z1 > r.z0 - 0.03);
+  const luk = R(LUKARNE.x0 - 0.25, LUKARNE.x1 + 0.25, 9.0, MAIN.z1 + over);
+  for (const [s, P0, zA, zB] of [[sn, near, MAIN.z0 - 0.1, zr - 0.25], [sf, far, zr + 0.25, MAIN.z1 + 0.1]]) {
+    const dz = 1.72 * Math.cos(a), rows = Math.floor((zB - zA) / (dz + 0.04));
+    for (let r = 0; r < rows; r++) {
+      const zz0 = P0 === near ? zB - (r + 1) * (dz + 0.04) : zA + r * (dz + 0.04);
+      for (let xe = MAIN.x1 - 0.15; xe - 1.13 >= MAIN.x0 + 0.1; xe -= 1.17) {
+        const q = R(xe - 1.13, xe, zz0, zz0 + dz);
+        if (hit(q, L_DG.roofWindows) || (P0 === far && hit(q, [luk]))) continue;
+        patch(s, P0, q, 0.04, pv, 0.08); pvCount++;
+      }
+    }
   }
+  // Giebellukarne: Front mit Giebeldreieck, Satteldach quer zum Hauptdach
+  const lw = LUKARNE.x1 - LUKARNE.x0, lc = (LUKARNE.x0 + LUKARNE.x1) / 2, lyE = Y_DG + 2.5, lyR = lyE + T * lw / 2;
+  const tri = new THREE.Shape([new THREE.Vector2(LUKARNE.x0, lyE), new THREE.Vector2(LUKARNE.x1, lyE), new THREE.Vector2(lc, lyR)]);
+  const gab = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.35, bevelEnabled: false }), facadeMat);
+  gab.position.z = MAIN.z1 - 0.35; gab.castShadow = true; roofG.add(gab);
+  const zBack = MAIN.z1 - (lyR - yEave) / T;
+  const side = (xa, ya, xb, yb) => {
+    const ang = Math.atan2(yb - ya, xb - xa), len = Math.hypot(xb - xa, yb - ya), d = MAIN.z1 + 0.3 - zBack;
+    const o = new THREE.Mesh(new THREE.BoxGeometry(len, t * 0.7, d), roofMat);
+    o.rotation.z = ang;
+    o.position.set((xa + xb) / 2 - Math.sin(ang) * t * 0.35, (ya + yb) / 2 + Math.cos(ang) * t * 0.35, zBack + d / 2);
+    o.castShadow = true; roofG.add(o);
+  };
+  side(LUKARNE.x0 - 0.25, lyE - 0.25 * T, lc, lyR); side(lc, lyR, LUKARNE.x1 + 0.25, lyE - 0.25 * T);
+  // Dachrinnen
+  for (const z of [MAIN.z0 - over, MAIN.z1 + over]) roofG.add(box(R(x0, x1, z - 0.08, z + 0.08), yEave - T * over - 0.12, yEave - T * over, steel));
 }
 
 // ---------- Nordpfeil ----------
@@ -778,30 +881,32 @@ function addLabel(pos, html, group, extra = {}) {
   const l = { pos, el, group, ...extra }; labels.push(l); return l;
 }
 const roomCenters = {};
+const rkey = (id, L) => `${L.key}${L.variant || ''}:${id}`;
 for (const lg of levelGroups) {
-  for (const room of lg.level.rooms) {
-    const c = centerOf(room.rects); roomCenters[room.id] = { c, level: lg.level.key };
+  const L = lg.level;
+  for (const room of L.rooms) {
+    const c = centerOf(room.rects); roomCenters[rkey(room.id, L)] = c;
     const a = room.void ? '' : `<span>${roomArea(room).toFixed(1)} m²</span>`;
     const tag = room.suite === 'eltern' ? '<i>Eltern-Suite</i>' : room.suite === 'kinder' ? '<i>Kinder</i>' : '';
-    const l = addLabel(new THREE.Vector3(c.x, lg.level.y + (room.stair ? 1.6 : 0.3), c.z), `${tag}<b>${room.name}</b>${a}`, 'room', { level: lg.level.key, id: room.id, cls: room.suite || '' });
+    const l = addLabel(new THREE.Vector3(c.x, L.y + (room.stair ? 1.6 : 0.3), c.z), `${tag}<b>${room.name}</b>${a}`, 'room', { level: L.key, variant: L.variant, id: room.id, cls: room.suite || '' });
     l.el.addEventListener('click', () => focusRoom(room.id));
   }
 }
 const roadMid = P(1530, 400);
 const siteLabels = [
-  [[3.0, 3.2, 2.6], '<b>Carport</b><span>2 Abstellplätze</span>'],
-  [[10.3, 0.4, 2.4], '<b>Zugang</b><span>Hauseingang</span>', 1],
-  [[8.5, 0.4, 15.6], '<b>Sitzplatz</b><span>ca. 25 m²</span>'],
-  [[2.8, 1.0, 19.6], '<b>Hochbeete</b>', 1],
-  [[15.8, 1.5, 1.6], '<b>Container · Velos</b>', 1],
+  [[(site.parking.x0 + site.parking.x1) / 2, 3.2, (site.parking.z0 + site.parking.z1) / 2], '<b>Carport</b><span>2 Autos, beim Fussweg</span>'],
+  [[9.05, 0.4, 2.6], '<b>Zugang</b><span>Hauseingang</span>', 1],
+  [[12.0, 0.4, 16.4], '<b>Sitzplatz</b><span>Südwest</span>'],
+  [[2.8, 1.0, 18.6], '<b>Hochbeete</b>', 1],
+  [[site.probe.x, 0.7, site.probe.z], '<b>Erdsonde</b><span>ca. 180 m tief</span>', 1],
   [[roadMid.x, 0.3, roadMid.z], '<b>Winikerstrasse</b><span>Zone 30</span>'],
   [[V(roads.lane[2]).x + 2, 0.3, V(roads.lane[2]).z - 1.2], '<b>Fussweg</b>', 1],
-  [[9.0, 0.2, 20.0], `<b>Parzelle B3568 · ${parcelArea.toFixed(0)} m²</b><span>gemäss Katasterplan</span>`],
+  [[8.0, 0.2, 21.0], `<b>Parzelle B3568 · ${parcelArea.toFixed(0)} m²</b><span>gemäss Katasterplan</span>`],
 ];
 for (const [p, html, minor] of siteLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: !!minor });
 for (const [p, html] of neighbourLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: true, neighbour: true });
-addLabel(new THREE.Vector3(8.8, Y_ROOF + 3.6, 9.5), `<b>EFH 5.5 Zimmer</b><span>${fmtM2(netLiving)} netto · UG, EG, OG</span>`, 'building');
-addLabel(new THREE.Vector3(buildArea[0].x + 2.5, 0.2, buildArea[0].z - 3.5), `<b>Baubereich</b><span>Grenzabstand ${ZONE.abstand.toFixed(1)} m</span>`, 'site zone', { minor: true });
+const bLabel = addLabel(new THREE.Vector3(9.4, ridgeY + 2.4, ROOF.zr), '', 'building');
+addLabel(new THREE.Vector3(buildArea[0].x + 2.5, 0.2, buildArea[0].z - 3.5), `<b>Baubereich</b><span>5.0 m Grenze · 6.0 m Strasse · 3.5 m Weg</span>`, 'site zone', { minor: true });
 addLabel(new THREE.Vector3(-2.5, 1.3, 3), '<b>N</b>', 'north');
 
 const dims = new THREE.Group(); scene.add(dims);
@@ -822,17 +927,18 @@ function dimSeg(a, b, y = 0.1, text) {
     dimSeg({ x: p.x + ox, z: p.z + oz }, { x: q.x + ox, z: q.z + oz }, 0.2);
   }
 }
-dimSeg({ x: HOUSE.x0, z: HOUSE.z0 - 0.5 }, { x: HOUSE.x1, z: HOUSE.z0 - 0.5 }, Y_ROOF + 0.8);
-dimSeg({ x: HOUSE.x1 + 0.5, z: HOUSE.z0 }, { x: HOUSE.x1 + 0.5, z: HOUSE.z1 }, Y_ROOF + 0.8);
-for (const d of DIST) dimSeg(d.from, d.f, 0.1);
+dimSeg({ x: MAIN.x0, z: MAIN.z0 - 2.2 }, { x: MAIN.x1, z: MAIN.z0 - 2.2 }, 0.12);
+dimSeg({ x: MAIN.x1 + 0.6, z: MAIN.z0 }, { x: MAIN.x1 + 0.6, z: MAIN.z1 }, 0.12);
+dimSeg({ x: ANNEX.x0, z: ANNEX.z1 + 0.6 }, { x: ANNEX.x1, z: ANNEX.z1 + 0.6 }, 0.12);
+for (const d of DIST) dimSeg(d.from, d.f, 0.1, `${d.d.toFixed(2)} m (min. ${d.min.toFixed(1)})`);
 let dimsOn = true;
 
 // ---------- Ansichten und Animation ----------
-const ORDER = ['ug', 'eg', 'og', 'roof'];
-const groupsByKey = { ug: levelGroups[0].group, eg: levelGroups[1].group, og: levelGroups[2].group, roof: roofG };
-const offs = { ug: 0, eg: 0, og: 0, roof: 0 };
+const ORDER = ['ug', 'eg', 'og', 'dg', 'roof'];
+const groupsByKey = { ug: lgOf('ug').group, eg: egWrap, og: lgOf('og').group, dg: lgOf('dg').group, roof: roofG };
+const offs = { ug: 0, eg: 0, og: 0, dg: 0, roof: 0 };
 let view = 'haus';
-const viewIndex = () => (view === 'haus' ? 3 : ORDER.indexOf(view));
+const viewIndex = () => (view === 'haus' ? 4 : ORDER.indexOf(view));
 function ease(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
 const v = new THREE.Vector3();
@@ -846,9 +952,9 @@ function updateLabels() {
     let show = 1;
     if (l.neighbour) show = view === 'haus' ? 1 : 0;
     else if (l.group === 'site' && l.minor && view !== 'eg') show = 0;
-    else if (l.group === 'room') show = view === l.level ? 1 : 0;
+    else if (l.group === 'room') show = view === l.level && (!l.variant || l.variant === egVar) ? 1 : 0;
     else if (l.group === 'building') show = view === 'haus' ? 1 : 0;
-    else if (l.group === 'dim') show = dimsOn && dist < 60 && (l.pos.y < 1 || vi === 3) ? 1 : 0;
+    else if (l.group === 'dim') show = dimsOn && dist < 60 && (l.pos.y < 1 || vi === 4) ? 1 : 0;
     else if (l.group === 'site zone') show = dimsOn && view !== 'haus' ? 1 : 0;
     l.el.style.opacity = vis ? show : 0;
     l.el.style.pointerEvents = vis && show > 0.6 && l.id ? 'auto' : 'none';
@@ -884,40 +990,44 @@ function setCaption(title, text) {
 const narrow = () => innerWidth < 760;
 const far = () => (narrow() ? 1.5 : 1);
 const VIEWS = {
-  haus: () => [[30 * far(), 40 * far(), 42 * far()], [9, 0, 6]],
-  ug: () => [[1 * far(), 19 * far(), 26 * far()], [8.8, Y_UG, 9.5]],
-  eg: () => [[1 * far(), 19 * far(), 26 * far()], [8.8, 0, 9.5]],
-  og: () => [[1 * far(), 21 * far(), 26 * far()], [8.8, Y_OG, 9.5]],
+  haus: () => [[30 * far(), 40 * far(), 42 * far()], [9.5, 0, 8]],
+  ug: () => [[1.5 * far(), 19 * far(), 27 * far()], [9.4, Y_UG, 10.4]],
+  eg: () => [[1.5 * far(), 19 * far(), 27 * far()], [9.4, 0, 10.4]],
+  og: () => [[1.5 * far(), 21 * far(), 27 * far()], [9.4, Y_OG, 10.4]],
+  dg: () => [[1.5 * far(), 23 * far(), 27 * far()], [9.4, Y_DG, 10.0]],
 };
-const LEVEL_TEXT = {
-  haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 9.60 x 9.00 m mit Carport und Garten`],
-  ug: ['Untergeschoss', `Büro mit Lichtschacht Nord, Hobby / Gäste, Keller, Waschen, Technik · ${fmtM2(netUG)} netto, nicht anrechenbar`],
-  eg: ['Erdgeschoss', `Entrée, Gäste-WC, Abstellraum, offen: Küche mit Reduit und Kochinsel, Esstisch für 8, Wohnen im Süden · ${fmtM2(levelNet('eg'))} netto`],
-  og: ['Obergeschoss', `Eltern-Suite (Schlafen, Ankleide, Bad en suite) zum Garten, 2 Kinderzimmer mit Kinderbad · ${fmtM2(levelNet('og'))} netto`],
-};
+const levelText = (k) => ({
+  haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 8.80 x 6.55 m plus Anbau, Satteldach, Carport beim Fussweg`],
+  ug: ['Untergeschoss', `Büro mit Lichtschacht Nord, Hobby / Gäste, Keller, Technik mit Sole-Wärmepumpe, Waschen · ${fmtM2(levelNet('ug'))} netto`],
+  eg: [`Erdgeschoss · Variante ${egVar}`, egVar === 'A'
+    ? `Entrée mit Garderobe, Gäste-WC, Reduit, L-Küche, Tisch für 8, Wohnzimmer zum Garten · ${fmtM2(levelNet('eg'))} netto, Raumhöhe 2.60 m`
+    : `Entrée mit Garderobe, Gäste-WC, Küche mit Kochinsel, Tisch für 8, Wohnzimmer zum Garten · ${fmtM2(levelNet('eg'))} netto, Raumhöhe 2.60 m`],
+  og: ['Obergeschoss', `Kind 1, Kind 2, Zimmer, Bad Kinder mit Wanne quer · ${fmtM2(levelNet('og'))} netto`],
+  dg: ['Dachgeschoss: Eltern-Suite', `Schlafen unter dem First, Bad mit Dusche, Ankleide, Galerie mit Lukarne und Dachterrasse · ${fmtM2(levelNet('dg'))} netto`],
+}[k]);
 function setView(k, flyTo = true) {
   view = k;
   document.querySelectorAll('.chip.view, #bar .view').forEach((b) => b.classList.toggle('on', b.dataset.v === k));
   document.querySelectorAll('.lvl').forEach((s) => { s.style.display = k === 'haus' || s.dataset.l === k ? '' : 'none'; });
   if (!flyTo) return;
   stop(); setActive(null);
-  setCaption(...LEVEL_TEXT[k]);
+  setCaption(...levelText(k));
   const [p, t] = VIEWS[k]();
   fly(p, t, 1500, token);
 }
 function setActive(id) {
   activeRoom = id;
-  for (const [k, m] of Object.entries(roomMats)) { m.emissive.setHex(k === id ? 0x7a5a46 : 0x000000); m.emissiveIntensity = 0.25; }
+  for (const [k, ms] of Object.entries(roomMats)) for (const m of ms) { m.emissive.setHex(k === id ? 0x7a5a46 : 0x000000); m.emissiveIntensity = 0.25; }
   document.querySelectorAll('.chip[data-id]').forEach((c) => c.classList.toggle('on', c.dataset.id === id));
 }
-function findRoom(id) { for (const L of levels) for (const q of L.rooms) if (q.id === id) return [q, L]; return [null, null]; }
+function findRoom(id) { for (const L of curLevels()) for (const q of L.rooms) if (q.id === id) return [q, L]; return [null, null]; }
 async function focusRoom(id) {
   const [room, L] = findRoom(id);
   if (!room) return;
   stop(); const tk = token;
   setView(L.key, false); setActive(id);
   setCaption(`${room.name}${room.void ? '' : ' · ' + roomArea(room).toFixed(1) + ' m²'}`, `${L.name} · ${room.note}`);
-  const c = roomCenters[id].c;
+  const c = roomCenters[rkey(id, L)];
   await fly([c.x - 2.5, L.y + (narrow() ? 17 : 10), c.z + (narrow() ? 9 : 7)], [c.x, L.y, c.z], 1400, tk);
 }
 const playBtn = document.getElementById('play');
@@ -928,22 +1038,22 @@ async function tour() {
   const f = far();
   setActive(null); setView('haus', false);
   setCaption('Bauland Winikerstrasse, Uster', "382 m², CHF 1'250'000, voll erschlossen");
-  if (!await fly([40 * f, 46 * f, 52 * f], [9, 0, 6], 1600, tk)) return;
-  if (!await fly([-24 * f, 44 * f, 46 * f], [9, 0, 6], 6500, tk)) return;
-  setCaption('Von der Winikerstrasse', 'Carport mit 2 Plätzen, Zugang zur Haustür, Container- und Veloplatz');
-  if (!await fly([8, 4.5, -14], [9, 1.5, 6], 3500, tk)) return;
+  if (!await fly([40 * f, 46 * f, 52 * f], [9.5, 0, 8], 1600, tk)) return;
+  if (!await fly([-24 * f, 44 * f, 46 * f], [9.5, 0, 8], 6500, tk)) return;
+  setCaption('Von der Winikerstrasse', 'Satteldach wie die Nachbarn, Carport im Süden beim Fussweg, Zugang zur Haustür');
+  if (!await fly([9, 5, -15], [9.5, 3, 8], 3500, tk)) return;
   if (!await sleep(1500, tk)) return;
-  setCaption('Garten im Westen', 'Sitzplatz vor dem Wohnen, Rasen, Hochbeete im spitzen Gartenteil, Hecken der Nachbarn');
-  if (!await fly([2, 9, 33], [9, 1, 13], 3500, tk)) return;
+  setCaption('Garten im Südwesten', 'Sitzplatz vor Essküche und Wohnzimmer, Dachterrasse über dem Anbau, Erdsonde, Hochbeete');
+  if (!await fly([3, 10, 34], [9.5, 2, 13], 3500, tk)) return;
   if (!await sleep(1500, tk)) return;
-  for (const k of ['og', 'eg', 'ug']) {
-    setView(k, false); setCaption(...LEVEL_TEXT[k]);
+  for (const k of ['dg', 'og', 'eg', 'ug']) {
+    setView(k, false); setCaption(...levelText(k));
     const [p, t] = VIEWS[k]();
     if (!await fly(p, t, 2600, tk)) return;
     if (!await sleep(2600, tk)) return;
   }
   setView('haus', false);
-  setCaption(`AZ ${(anrechenbar / parcelArea * 100).toFixed(1)} % von max. 40 %`, `Anrechenbar ${fmtM2(anrechenbar)} in EG und OG. Erstellung grob ${fill.COST_TOTAL}`);
+  setCaption(`Strenge Abstände: 5 m Grenze, 6 m Strasse`, `${fmtM2(netLiving)} netto in EG, OG und DG plus Büro im UG. Erstellung grob ${fill.COST_TOTAL}`);
   const [p, t] = VIEWS.haus();
   if (!await fly(p, t, 2600, tk)) return;
   playing = false; playBtn.textContent = 'Tour nochmals';
@@ -970,17 +1080,33 @@ sunPlay.addEventListener('click', () => { sunRun = !sunRun; sunPlay.textContent 
 
 // Panel: Räume pro Geschoss und Eckdaten
 const chips = document.getElementById('chips');
-chips.innerHTML = levels.map((L) => `<div class="lvl" data-l="${L.key}"><h3>${L.name}<i>${fmtM2(levelNet(L.key))}</i></h3><div class="chiprow">${
-  L.rooms.filter((q) => !q.void).map((q) => `<button class="chip${q.suite ? ' ' + q.suite : ''}" data-id="${q.id}">${q.name}<i>${roomArea(q).toFixed(1)}</i></button>`).join('')}</div></div>`).reverse().join('');
-chips.querySelectorAll('.chip[data-id]').forEach((b) => b.addEventListener('click', () => focusRoom(b.dataset.id)));
 const groupsEl = document.getElementById('groups');
-groupsEl.innerHTML = facts.gruppen.map((g, i) => `
-  <details ${i < 2 ? 'open' : ''}><summary>${g.titel}</summary>
+function renderPanel() {
+  chips.innerHTML = curLevels().map((L) => `<div class="lvl" data-l="${L.key}"><h3>${L.name}${L.variant ? ' · Variante ' + L.variant : ''}<i>${fmtM2(levelNet(L.key))}</i></h3><div class="chiprow">${
+    L.rooms.filter((q) => !q.void).map((q) => `<button class="chip${q.suite ? ' ' + q.suite : ''}" data-id="${q.id}">${q.name}<i>${roomArea(q).toFixed(1)}</i></button>`).join('')}</div></div>`).reverse().join('');
+  chips.querySelectorAll('.chip[data-id]').forEach((b) => b.addEventListener('click', () => focusRoom(b.dataset.id)));
+  document.querySelectorAll('.lvl').forEach((x) => { x.style.display = view === 'haus' || x.dataset.l === view ? '' : 'none'; });
+  const eg = levelNet('eg'), living = eg + levelNet('og') + levelNet('dg');
+  fill.NET_LIVING = `${fmtM2(living)} (EG ${eg.toFixed(1)}, OG ${levelNet('og').toFixed(1)}, DG ${levelNet('dg').toFixed(1)})`;
+  const open = [...groupsEl.querySelectorAll('details')].map((d) => d.open);
+  groupsEl.innerHTML = facts.gruppen.map((g, i) => `
+  <details ${(open.length ? open[i] : i < 2) ? 'open' : ''}><summary>${g.titel}</summary>
   <dl>${g.zeilen.map(([k, w]) => `<div><dt>${k}</dt><dd>${fill[w] || w}</dd></div>`).join('')}</dl></details>`).join('');
-document.getElementById('kNet').textContent = fmtM2(netLiving);
+  document.getElementById('kNet').textContent = fmtM2(living);
+  bLabel.el.innerHTML = `<b>EFH 5.5 Zimmer</b><span>${fmtM2(living)} netto · UG, EG, OG, DG</span>`;
+}
+fill.PV_INFO = `${pvCount} Module, ca. ${(pvCount * 0.43).toFixed(1)} kWp auf beiden Dachseiten (Ostnordost und Westsüdwest)`;
+renderPanel();
 document.getElementById('kZi').textContent = `${zimmer.toFixed(1)} Zi`;
 document.getElementById('kCost').textContent = `${mio(totLo)} bis ${mio(totHi)} Mio.`;
 document.getElementById('kAz').textContent = `${(anrechenbar / parcelArea * 100).toFixed(1)} %`;
+function setVariant(v) {
+  egVar = v; applyVariant(); renderPanel(); setActive(null);
+  document.querySelectorAll('.chip.egv').forEach((b) => b.classList.toggle('on', b.dataset.eg === v));
+  if (view === 'eg') setCaption(...levelText('eg'));
+}
+document.querySelectorAll('.chip.egv').forEach((b) => b.addEventListener('click', () => { setVariant(b.dataset.eg); if (view !== 'eg') setView('eg'); }));
+document.querySelectorAll('.chip.egv').forEach((b) => b.classList.toggle('on', b.dataset.eg === egVar));
 const panel = document.getElementById('panel');
 document.getElementById('toggle').addEventListener('click', () => panel.classList.toggle('open'));
 
@@ -994,7 +1120,7 @@ canvas.addEventListener('pointerup', (e) => {
   if (view === 'haus') return;
   const b = canvas.getBoundingClientRect();
   ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), camera);
-  const targets = pickTargets.filter((m) => m.parent === groupsByKey[view]);
+  const targets = pickTargets.filter((m) => m.userData.level === view && (!m.userData.variant || m.userData.variant === egVar));
   const hit = ray.intersectObjects(targets, false)[0];
   if (hit) focusRoom(hit.object.userData.room);
 });
@@ -1029,14 +1155,14 @@ function frame() {
 camera.position.set(40, 46, 52); controls.target.set(9, 0, 6);
 frame();
 window.__app = {
-  stop, setView, focusRoom, camera, controls,
+  stop, setView, setVariant, focusRoom, camera, controls,
   setSun(h, m) { if (m !== undefined) { setMonth(m); monthSel.value = m; } sunHour = h; sunInput.value = h; applySun(); },
-  stats: { parcelArea, anrechenbar, netLiving, netUG, volume, bkpLo, bkpHi, totLo, totHi, zimmer },
+  stats: { parcelArea, anrechenbar, dg15, dgLimit, netLiving, netUG, volume, bkpLo, bkpHi, totLo, totHi, zimmer, pvCount, DIST: DIST.map((d) => [d.name, +d.d.toFixed(2)]) },
 };
 const startView = new URLSearchParams(location.search).get('v');
 if (matchMedia('(prefers-reduced-motion: reduce)').matches || location.hash === '#still' || startView) {
   const k = VIEWS[startView] ? startView : 'haus';
-  setView(k, false); setCaption(...LEVEL_TEXT[k]);
+  setView(k, false); setCaption(...levelText(k));
   const [p, t] = VIEWS[k](); camera.position.set(...p); controls.target.set(...t);
   playBtn.textContent = 'Tour starten';
 } else {

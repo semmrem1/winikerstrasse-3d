@@ -1,7 +1,8 @@
-// Grundrisspläne UG, EG, OG (1:100) und Situationsplan (1:200) als SVG, aus denselben Daten wie das 3D-Modell.
+// Grundrisspläne UG, EG (Varianten A und B), OG, DG (1:100) und Situationsplan (1:200) als SVG, aus denselben Daten wie das 3D-Modell.
 import {
-  R, P, dirP, NORTH_L, PARCEL_POLY, PLAN, roads, neighbours, neighboursL, HOUSE, INNER, CORE, STAIR, Y_UG, Y_OG, levels, site, ZONE,
-} from './data.js?v=5';
+  R, P, dirP, NORTH_L, PARCEL_POLY, PLAN, roads, neighbours, neighboursL, HOUSE, MAIN, ANNEX, HOUSE_RECTS, INNER_RECTS, DG_INNER, CORE, STAIR,
+  Y_UG, Y_OG, Y_DG, ROOF, LUKARNE, dgHeight, levels, egVariants, site, ZONE,
+} from './data.js?v=6';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => {
@@ -29,103 +30,92 @@ function mapper(S, Xr, Zr) {
 }
 const pts = (m, list) => list.map((q) => m.p(q.x, q.z).map((v) => v.toFixed(2)).join(',')).join(' ');
 
-// ---------- Möblierung (lokale Rechtecke) ----------
-const F = (x0, x1, z0, z1, t = 'rect') => ({ ...R(x0, x1, z0, z1), t });
-const furniture = {
-  ug: [F(4.35, 4.85, 5.5, 8.2, 'shelf'), F(4.9, 6.6, 5.35, 5.85, 'shelf'), F(12.65, 13.25, 5.45, 6.05, 'wm'), F(12.7, 13.25, 7.7, 8.3, 'sink'),
-    F(4.4, 5.1, 10.5, 12.6), F(5.29, 5.71, 11.39, 11.81, 'chair'), F(7.5, 8.0, 10.1, 12.4, 'shelf'),
-    F(8.25, 10.2, 12.85, 13.6, 'sofaS'), F(12.25, 13.15, 12.5, 13.5, 'wp'), F(11.17, 11.83, 12.87, 13.53, 'tank'),
-    F(11.05, 11.2, 10.4, 11.4), F(11.6, 12.6, 9.9, 10.2)],
-  eg: [F(9.45, 10.05, 5.5, 7.3, 'wardrobe'), F(9.45, 9.9, 7.35, 8.25), F(12.7, 13.25, 5.96, 6.34, 'wcW'), F(12.3, 12.75, 5.35, 5.7, 'sink'),
-    F(12.85, 13.25, 7.15, 8.3, 'shelf'), F(4.35, 4.8, 5.5, 6.9, 'shelf'), F(6.3, 6.75, 5.5, 6.9, 'shelf'),
-    F(4.35, 4.95, 7.1, 8.5, 'tall'), F(6.15, 6.75, 7.1, 8.35, 'tall'), F(4.35, 4.95, 8.5, 11.5, 'kitchenN'), F(6.05, 7.15, 9.5, 11.7, 'island'),
-    F(7.95, 10.35, 10.9, 11.9, 'table8'), F(10.9, 13.2, 9.9, 10.85, 'sofaS0'), F(11.5, 12.6, 11.3, 12.0), F(11.0, 11.8, 12.5, 13.3, 'chairS'), F(12.3, 13.1, 12.5, 13.3, 'chairS')],
-  og: [F(4.35, 5.35, 5.35, 7.05, 'shower'), F(6.25, 6.75, 6.3, 7.7, 'sink2'), F(5.76, 6.14, 5.35, 5.9, 'wcN'),
-    F(6.15, 6.75, 8.5, 9.7, 'wardrobe'), F(6.5, 8.6, 10.85, 12.65, 'bedE'), F(8.15, 8.6, 10.35, 10.77), F(8.15, 8.6, 12.75, 13.17), F(4.4, 4.85, 10.6, 12.4),
-    F(12.25, 13.25, 6.25, 8.25, 'bedN'), F(10.2, 11.6, 5.35, 5.95), F(9.45, 10.05, 5.9, 8.2, 'wardrobe'),
-    F(8.75, 9.5, 11.95, 13.65, 'tub'), F(8.75, 9.2, 10.4, 11.1, 'sink'), F(9.85, 10.4, 11.41, 11.79, 'wcW'),
-    F(12.25, 13.25, 10.95, 12.95, 'bedN'), F(10.7, 12.1, 13.05, 13.65), F(10.55, 11.15, 10.0, 11.8, 'wardrobe')],
-};
-
+// ---------- Möblierung (aus den Daten) ----------
+const sideStrip = (q, side, d) => ({ n: R(q.x0, q.x1, q.z0, q.z0 + d), s: R(q.x0, q.x1, q.z1 - d, q.z1), w: R(q.x0, q.x0 + d, q.z0, q.z1), e: R(q.x1 - d, q.x1, q.z0, q.z1) }[side]);
 function drawFurniture(g, m, list) {
   const st = { fill: '#fff', stroke: '#8f857c', 'stroke-width': 0.18 };
-  const ln = (a, b) => { const [x1, y1] = m.p(a.x, a.z), [x2, y2] = m.p(b.x, b.z); el('line', { x1, y1, x2, y2, stroke: '#8f857c', 'stroke-width': 0.15 }, g); };
+  const ln = (a, b, extra = {}) => { const [x1, y1] = m.p(a.x, a.z), [x2, y2] = m.p(b.x, b.z); el('line', { x1, y1, x2, y2, stroke: '#8f857c', 'stroke-width': 0.15, ...extra }, g); };
+  const rr = (q, extra = {}) => el('rect', { ...m.rect(q), ...st, rx: 0.3, ...extra }, g);
+  const ell = (cx, cz, rx, rz) => { const [x, y] = m.p(cx, cz); el('ellipse', { cx: x, cy: y, rx: rz * m.S, ry: rx * m.S, ...st }, g); };
   for (const q of list) {
+    const w = q.x1 - q.x0, d = q.z1 - q.z0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2, alongX = w >= d;
     const r = m.rect(q);
-    if (q.t === 'tank') { el('circle', { cx: r.x + r.width / 2, cy: r.y + r.height / 2, r: r.width / 2, ...st }, g); continue; }
-    if (q.t === 'wcW' || q.t === 'wcN') { el('ellipse', { cx: r.x + r.width / 2, cy: r.y + r.height / 2, rx: r.width / 2, ry: r.height / 2, ...st }, g); continue; }
-    el('rect', { ...r, ...st, rx: q.t === 'tub' ? 1.2 : 0.3 }, g);
-    if (q.t === 'shower') { ln({ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z1 }); ln({ x: q.x0, z: q.z1 }, { x: q.x1, z: q.z0 }); }
-    if (q.t === 'tub') el('rect', { x: r.x + 0.8, y: r.y + 0.8, width: r.width - 1.6, height: r.height - 1.6, rx: 2, ...st }, g);
-    if (q.t === 'sink' || q.t === 'sink2') {
-      const n = q.t === 'sink2' ? 2 : 1;
-      for (let i = 0; i < n; i++) el('ellipse', { cx: r.x + r.width / 2, cy: r.y + r.height * (i + 0.5) / n, rx: r.width * 0.3, ry: Math.min(r.height / n * 0.3, 2), ...st }, g);
-    }
-    if (q.t === 'wardrobe' || q.t === 'shelf') ln({ x: q.x0, z: (q.z0 + q.z1) / 2 }, { x: q.x1, z: (q.z0 + q.z1) / 2 });
-    if (q.t === 'wardrobe' && q.x1 - q.x0 > q.z1 - q.z0) ln({ x: (q.x0 + q.x1) / 2, z: q.z0 }, { x: (q.x0 + q.x1) / 2, z: q.z1 });
-    if (q.t === 'kitchen') {
-      const [cx, cy] = m.p((q.x0 + q.x1) / 2, 11.2); el('ellipse', { cx, cy, rx: 2.2, ry: 2.6, ...st }, g);
-      el('rect', { ...m.rect(R(q.x0, q.x1, 9.0, 10.2)), fill: '#f1ede7', stroke: '#8f857c', 'stroke-width': 0.18 }, g);
-    }
-    if (q.t === 'island') {
-      for (const dx of [-0.2, 0.2]) for (const dz of [-0.2, 0.2]) {
-        const [cx, cy] = m.p((q.x0 + q.x1) / 2 + dx, (q.z0 + q.z1) / 2 + dz); el('circle', { cx, cy, r: 0.9, ...st }, g);
+    switch (q.t) {
+      case 'tank': el('circle', { cx: r.x + r.width / 2, cy: r.y + r.height / 2, r: Math.min(r.width, r.height) / 2, ...st }, g); break;
+      case 'wc': { ell(cx, cz, w / 2, d / 2); const b = sideStrip(q, { w: 'e', e: 'w', n: 's', s: 'n' }[q.dir], 0.15); rr(b); break; }
+      case 'rug': rr(q, { fill: 'none', 'stroke-dasharray': '0.8 0.6' }); break;
+      case 'shower': rr(q); ln({ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z1 }); ln({ x: q.x0, z: q.z1 }, { x: q.x1, z: q.z0 }); break;
+      case 'tub': rr(q, { rx: 1.2 }); el('rect', { x: r.x + 0.8, y: r.y + 0.8, width: r.width - 1.6, height: r.height - 1.6, rx: 2, ...st }, g); break;
+      case 'basin': rr(q); ell(cx, cz, w * 0.3, d * 0.3); break;
+      case 'basin2': rr(q); for (const k of [0.27, 0.73]) ell(cx, q.z0 + d * k, w * 0.3, Math.min(d * 0.15, 0.2)); break;
+      case 'wardrobe': case 'shelf': rr(q); if (alongX) ln({ x: q.x0, z: cz }, { x: q.x1, z: cz }); else ln({ x: cx, z: q.z0 }, { x: cx, z: q.z1 }); break;
+      case 'tall': rr(q); ln({ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z1 }); ln({ x: q.x0, z: q.z1 }, { x: q.x1, z: q.z0 }); break;
+      case 'counter': case 'island': {
+        rr(q, q.t === 'island' ? { fill: '#f1ede7' } : {});
+        const at = (a0, a1) => (alongX ? R(a0, a1, q.z0 + 0.1, q.z1 - 0.1) : R(q.x0 + 0.1, q.x1 - 0.1, a0, a1));
+        if (q.sink) rr(at(q.sink[0], q.sink[1]), { rx: 0.8 });
+        if (q.cook) {
+          const c = alongX ? cx : cz;
+          for (const da of [-0.18, 0.18]) for (const db of [-0.15, 0.15]) {
+            const [px, py] = alongX ? m.p(c + da, cz + db) : m.p(cx + db, c + da); el('circle', { cx: px, cy: py, r: 0.9, ...st }, g);
+          }
+        }
+        break;
       }
+      case 'chair': rr(q); rr(sideStrip(q, { n: 's', s: 'n', w: 'e', e: 'w' }[q.dir], 0.06)); break;
+      case 'sofa': case 'armchair': case 'bench': rr(q); rr(sideStrip(q, q.back, q.t === 'bench' ? 0.08 : 0.2)); break;
+      case 'bed': {
+        rr(q);
+        const W = q.head === 'w' || q.head === 'e' ? d : w, n = W > 1.4 ? 2 : 1;
+        for (let i = 0; i < n; i++) {
+          const v0 = 0.1 + i * (W - 0.2) / n, v1 = v0 + (W - 0.2) / n - 0.1;
+          const pq = { w: R(q.x0 + 0.1, q.x0 + 0.5, q.z0 + v0, q.z0 + v1), e: R(q.x1 - 0.5, q.x1 - 0.1, q.z0 + v0, q.z0 + v1),
+            n: R(q.x0 + v0, q.x0 + v1, q.z0 + 0.1, q.z0 + 0.5), s: R(q.x0 + v0, q.x0 + v1, q.z1 - 0.5, q.z1 - 0.1) }[q.head];
+          rr(pq, { rx: 0.6 });
+        }
+        const dl = { w: [{ x: q.x0 + 0.65, z: q.z0 }, { x: q.x0 + 0.65, z: q.z1 }], e: [{ x: q.x1 - 0.65, z: q.z0 }, { x: q.x1 - 0.65, z: q.z1 }],
+          n: [{ x: q.x0, z: q.z0 + 0.65 }, { x: q.x1, z: q.z0 + 0.65 }], s: [{ x: q.x0, z: q.z1 - 0.65 }, { x: q.x1, z: q.z1 - 0.65 }] }[q.head];
+        ln(dl[0], dl[1]);
+        break;
+      }
+      case 'wp': rr(q); txt(g, r.x + r.width / 2, r.y + r.height / 2 + 0.8, 'WP', { 'font-size': 2.2, 'text-anchor': 'middle', fill: '#8f857c' }); break;
+      case 'wm': rr(q); txt(g, r.x + r.width / 2, r.y + r.height / 2 + 0.7, 'WT', { 'font-size': 1.9, 'text-anchor': 'middle', fill: '#8f857c' }); break;
+      default: rr(q);
     }
-    if (q.t === 'table6') {
-      for (const z of [11.85, 12.45, 13.05]) for (const x of [q.x0 - 0.22, q.x1 + 0.22]) el('rect', { ...m.rect(R(x - 0.21, x + 0.21, z - 0.21, z + 0.21)), ...st }, g);
-    }
-    if (q.t === 'sofaW') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
-    if (q.t === 'tall') { ln({ x: q.x0, z: q.z0 }, { x: q.x1, z: q.z1 }); }
-    if (q.t === 'kitchenN') { const [cx, cy] = m.p((q.x0 + q.x1) / 2, 10.0); el('ellipse', { cx, cy, rx: 2.6, ry: 2.2, ...st }, g); }
-    if (q.t === 'table8') { for (const x of [8.25, 8.85, 9.45, 10.05]) for (const z of [10.66, 12.14]) el('rect', { ...m.rect(R(x - 0.21, x + 0.21, z - 0.21, z + 0.21)), ...st }, g); }
-    if (q.t === 'sofaS0') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
-    if (q.t === 'chairS') el('rect', { ...m.rect(R(q.x0, q.x1, q.z1 - 0.2, q.z1)), ...st }, g);
-    if (q.t === 'sofaL1') el('rect', { ...m.rect(R(q.x0, q.x1, q.z0, q.z0 + 0.2)), ...st }, g);
-    if (q.t === 'sofaL2') el('rect', { ...m.rect(R(q.x0, q.x0 + 0.2, q.z0, q.z1)), ...st }, g);
-    if (q.t === 'chairE') el('rect', { ...m.rect(R(q.x1 - 0.2, q.x1, q.z0, q.z1)), ...st }, g);
-    if (q.t === 'sofaS') el('rect', { ...m.rect(R(q.x0, q.x1, q.z1 - 0.2, q.z1)), ...st }, g);
-    if (q.t === 'bedE' || q.t === 'bedN') {
-      // Kissen am Kopfende, Decke
-      if (q.t === 'bedE') { for (const z0 of [q.z0 + 0.1, (q.z0 + q.z1) / 2 + 0.05]) el('rect', { ...m.rect(R(q.x1 - 0.5, q.x1 - 0.1, z0, z0 + 0.75)), ...st, rx: 0.6 }, g); ln({ x: q.x1 - 0.65, z: q.z0 }, { x: q.x1 - 0.65, z: q.z1 }); }
-      else { el('rect', { ...m.rect(R(q.x0 + 0.1, q.x1 - 0.1, q.z0 + 0.1, q.z0 + 0.5)), ...st, rx: 0.6 }, g); ln({ x: q.x0, z: q.z0 + 0.65 }, { x: q.x1, z: q.z0 + 0.65 }); }
-    }
-    if (q.t === 'wp') txt(g, r.x + r.width / 2, r.y + r.height / 2 + 0.8, 'WP', { 'font-size': 2.2, 'text-anchor': 'middle', fill: '#8f857c' });
-    if (q.t === 'wm') txt(g, r.x + r.width / 2, r.y + r.height / 2 + 0.8, 'WM', { 'font-size': 2, 'text-anchor': 'middle', fill: '#8f857c' });
   }
 }
 
 // ---------- Wände aus dem 5-cm-Raster (gleiche Logik wie das 3D-Modell) ----------
 const CELL = 0.05;
-function winRect(face, a0, a1) {
-  if (face === 's') return R(a0, a1, INNER.z1, HOUSE.z1);
-  if (face === 'n') return R(a0, a1, HOUSE.z0, INNER.z0);
-  if (face === 'w') return R(HOUSE.x0, INNER.x0, a0, a1);
-  return R(INNER.x1, HOUSE.x1, a0, a1);
+function winRect(face, a0, a1, at) {
+  if (face === 's') return R(a0, a1, at - 0.35, at);
+  if (face === 'n') return R(a0, a1, at, at + 0.35);
+  if (face === 'w') return R(at, at + 0.35, a0, a1);
+  return R(at - 0.35, at, a0, a1);
 }
 function wallRuns(L) {
+  const isDG = L.key === 'dg', houseR = isDG ? [MAIN] : HOUSE_RECTS, innerR = isDG ? DG_INNER : INNER_RECTS, bb = isDG ? MAIN : HOUSE;
   const allRooms = L.rooms.flatMap((q) => q.rects);
-  const wins = L.windows.map(([f, a0, a1]) => winRect(f, a0, a1));
-  const door = L.door ? winRect(L.door[0], L.door[1], L.door[2]) : null;
+  const wins = L.windows.map(([f, a0, a1, at]) => winRect(f, a0, a1, at));
+  const door = L.door ? winRect(...L.door) : null;
   const typeAt = (x, z) => {
-    if (!inRect(x, z, HOUSE)) return 0;
+    if (!inAny(x, z, houseR)) return 0;
     if (inAny(x, z, allRooms) || inAny(x, z, L.openings)) return 0;
     if (inAny(x, z, wins) || (door && inRect(x, z, door))) return 3;
-    return inRect(x, z, INNER) ? 2 : 1;
+    return inAny(x, z, innerR) ? 2 : 1;
   };
-  const nx = Math.round((HOUSE.x1 - HOUSE.x0) / CELL), nz = Math.round((HOUSE.z1 - HOUSE.z0) / CELL);
+  const nx = Math.round((bb.x1 - bb.x0) / CELL), nz = Math.round((bb.z1 - bb.z0) / CELL);
   const runs = [];
   for (let i = 0; i < nx; i++) {
     let j = 0;
     while (j < nz) {
-      const t = typeAt(HOUSE.x0 + (i + 0.5) * CELL, HOUSE.z0 + (j + 0.5) * CELL);
+      const t = typeAt(bb.x0 + (i + 0.5) * CELL, bb.z0 + (j + 0.5) * CELL);
       if (t !== 1 && t !== 2) { j++; continue; }
-      let k = j; while (k < nz && typeAt(HOUSE.x0 + (i + 0.5) * CELL, HOUSE.z0 + (k + 0.5) * CELL) === t) k++;
-      runs.push({ q: R(HOUSE.x0 + i * CELL, HOUSE.x0 + (i + 1) * CELL, HOUSE.z0 + j * CELL, HOUSE.z0 + k * CELL), t });
+      let k = j; while (k < nz && typeAt(bb.x0 + (i + 0.5) * CELL, bb.z0 + (k + 0.5) * CELL) === t) k++;
+      runs.push({ q: R(bb.x0 + i * CELL, bb.x0 + (i + 1) * CELL, bb.z0 + j * CELL, bb.z0 + k * CELL), t });
       j = k;
     }
   }
-  // Zeilen zusammenfassen (gleiche z-Spanne in benachbarten x-Zeilen)
   const merged = [];
   const key = (r) => `${r.t}:${r.q.z0.toFixed(3)}:${r.q.z1.toFixed(3)}`;
   const open = new Map();
@@ -134,7 +124,7 @@ function wallRuns(L) {
     const k = key(r), prev = open.get(k);
     if (prev && Math.abs(prev.q.x1 - r.q.x0) < 1e-6) prev.q.x1 = r.q.x1; else { const n = { q: { ...r.q }, t: r.t }; merged.push(n); open.set(k, n); }
   }
-  return { merged, wins: L.windows.map(([f, a0, a1]) => ({ f, q: winRect(f, a0, a1) })), door: L.door ? { f: L.door[0], q: door } : null };
+  return { merged, wins: L.windows.map(([f, a0, a1, at, mode]) => ({ f, mode, q: winRect(f, a0, a1, at) })), door: L.door ? { f: L.door[0], q: door } : null };
 }
 
 // ---------- Massketten ----------
@@ -173,33 +163,49 @@ function northArrow(g, x, y, size = 8) {
 // ---------- Ein Geschoss ----------
 const SUITE_FILL = { eltern: '#f4e6da', kinder: '#e0ecf3' };
 const FLOOR_NAME = { parkett: 'Parkett', platten: 'Platten', nass: 'Platten', beton: 'Beton' };
-const CIRC = ['korridor', 'vorraum', 'entree', 'wohnen', 'ankleide'];
+const CIRC = ['flur', 'flurDG', 'vorraum', 'entree', 'diele', 'galerie', 'wohnzimmer', 'hobby'];
+const T40 = Math.tan(ROOF.pitch * Math.PI / 180);
+const LABEL_AT = { esskuecheA: [12.15, 8.6], esskuecheB: [12.3, 10.15], zimmer3: [12.1, 10.95], galerie: [6.6, 11.6], wohnzimmer: [7.0, 12.45], eltern: [12.0, 11.0], hobby: [11.0, 10.3], vorraum: [8.4, 10.3] };
 
 function drawLevel(svg, L) {
+  const isDG = L.key === 'dg';
   const m = mapper(10, HOUSE.x0, HOUSE.z1);   // 1:100 -> 10 mm pro m
-  const g = el('g', { transform: 'translate(34 40)' }, svg);
-  // Räume (Flächen), Treppe, Möblierung
+  const g = el('g', { transform: 'translate(40 42)' }, svg);
+  if (isDG) {
+    // Dachterrasse auf dem Anbau
+    el('rect', { ...m.rect(ANNEX), fill: '#f3ece0', stroke: '#8f857c', 'stroke-width': 0.2 }, g);
+    for (let x = ANNEX.x0 + 0.3; x < ANNEX.x1; x += 0.3) { const [x1, y1] = m.p(x, ANNEX.z0), [x2, y2] = m.p(x, ANNEX.z1); el('line', { x1, y1, x2, y2, stroke: '#d9cdb8', 'stroke-width': 0.15 }, g); }
+    el('polyline', { points: pts(m, [{ x: ANNEX.x0, z: ANNEX.z0 }, { x: ANNEX.x0, z: ANNEX.z1 }, { x: ANNEX.x1, z: ANNEX.z1 }, { x: ANNEX.x1, z: ANNEX.z0 }]), fill: 'none', stroke: '#2e2629', 'stroke-width': 0.35 }, g);
+    const [tx, ty] = m.p((ANNEX.x0 + ANNEX.x1) / 2, (ANNEX.z0 + ANNEX.z1) / 2);
+    txt(g, tx, ty - 0.5, 'Dachterrasse', { 'font-size': 2.6, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2e2629' });
+    txt(g, tx, ty + 2.8, `${((ANNEX.x1 - ANNEX.x0) * (ANNEX.z1 - ANNEX.z0)).toFixed(1)} m² · Glasgeländer`, { 'font-size': 2.0, 'text-anchor': 'middle', fill: '#6b625c' });
+  }
   for (const room of L.rooms) {
     const fill = room.void ? '#fff' : SUITE_FILL[room.suite] || (room.floor === 'nass' ? '#eef1f2' : room.floor === 'beton' ? '#f2f1ee' : '#fff');
     for (const q of room.rects) el('rect', { ...m.rect(q), fill }, g);
   }
+  for (const q of L.tiles || []) el('rect', { ...m.rect(q), fill: '#eceae6' }, g);
   drawStair(g, m, L);
-  drawFurniture(el('g', {}, g), m, furniture[L.key]);
-  // Wände
+  drawFurniture(el('g', {}, g), m, L.furn || []);
   const { merged, wins, door } = wallRuns(L);
   for (const r of merged) el('rect', { ...m.rect(r.q), fill: r.t === 1 ? (L.key === 'ug' ? '#4a4440' : '#2e2629') : '#6b625c', stroke: r.t === 1 ? (L.key === 'ug' ? '#4a4440' : '#2e2629') : '#6b625c', 'stroke-width': 0.05 }, g);
-  // Fenster
   for (const w of wins) {
     const r = m.rect(w.q);
     el('rect', { ...r, fill: '#fff', stroke: '#2e2629', 'stroke-width': 0.18 }, g);
-    const along = w.f === 'n' || w.f === 's';   // Wand entlang x -> im Plan vertikal
+    const along = w.f === 'n' || w.f === 's';
     for (const k of [0.4, 0.6]) {
       if (along) el('line', { x1: r.x + r.width * k, y1: r.y, x2: r.x + r.width * k, y2: r.y + r.height, stroke: '#2e2629', 'stroke-width': 0.15 }, g);
       else el('line', { x1: r.x, y1: r.y + r.height * k, x2: r.x + r.width, y2: r.y + r.height * k, stroke: '#2e2629', 'stroke-width': 0.15 }, g);
     }
-    if (L.key === 'ug') txt(g, r.x + r.width / 2 + (along ? (w.f === 's' ? -5 : 5) : 0), r.y + r.height / 2 + (along ? 0 : (w.f === 'w' ? -4.5 : 5.5)), 'LS', { 'font-size': 1.8, 'text-anchor': 'middle', fill: '#6b625c' });
+    if (w.mode === 'ls') {
+      // Lichtschacht 90 cm vor der Fassade
+      const q = w.q, d = 0.9;
+      const ls = w.f === 'w' ? R(q.x0 - d, q.x0, q.z0, q.z1) : w.f === 'e' ? R(q.x1, q.x1 + d, q.z0, q.z1) : w.f === 'n' ? R(q.x0, q.x1, q.z0 - d, q.z0) : R(q.x0, q.x1, q.z1, q.z1 + d);
+      el('rect', { ...m.rect(ls), fill: 'none', stroke: '#6b625c', 'stroke-width': 0.18, 'stroke-dasharray': '1 0.6' }, g);
+      const c = m.rect(ls); txt(g, c.x + c.width / 2, c.y + c.height / 2 + 0.7, 'LS', { 'font-size': 1.8, 'text-anchor': 'middle', fill: '#6b625c' });
+    }
   }
-  // Türen: Öffnungen bis 1.0 m Breite bekommen Türblatt und Aufschlag
+  // Türen: Öffnungen bis 1.2 m Breite mit Türblatt und Aufschlag
   const roomAt = (x, z) => L.rooms.find((q) => inAny(x, z, q.rects));
   const doors = L.openings.map((q) => ({ q, ext: false }));
   if (door) doors.push({ q: door.q, ext: true });
@@ -213,7 +219,6 @@ function drawLevel(svg, L) {
       const ra = alongX ? roomAt(c.x, q.z1 + 0.3) : roomAt(q.x1 + 0.3, c.z), rb = alongX ? roomAt(c.x, q.z0 - 0.3) : roomAt(q.x0 - 0.3, c.z);
       const circA = !ra || CIRC.includes(ra.id), circB = !rb || CIRC.includes(rb.id);
       s = circA && !circB ? -1 : 1;
-      if (rb && rb.id === 'ankleide' && ra && ra.id === 'eltern') s = 1;
     }
     const hinge = alongX ? { x: q.x0, z: s > 0 ? q.z1 : q.z0 } : { x: s > 0 ? q.x1 : q.x0, z: q.z0 };
     const along = alongX ? { x: 1, z: 0 } : { x: 0, z: 1 }, perp = alongX ? { x: 0, z: s } : { x: s, z: 0 };
@@ -227,38 +232,55 @@ function drawLevel(svg, L) {
     }
     el('polyline', { points: pts(m, arc), fill: 'none', stroke: '#2e2629', 'stroke-width': 0.15, 'stroke-dasharray': '0.8 0.6' }, g);
   }
+  if (isDG) {
+    // Linie 1.50 m lichte Höhe, First, Lukarne, Dachfenster
+    const z15a = MAIN.z0 + (1.5 - ROOF.knee) / T40, z15b = MAIN.z1 - (1.5 - ROOF.knee) / T40;
+    for (const z of [z15a, z15b]) {
+      const x1 = z > LUKARNE.z0 ? [[MAIN.x0 + 0.35, LUKARNE.x0], [LUKARNE.x1, MAIN.x1 - 0.35]] : [[MAIN.x0 + 0.35, MAIN.x1 - 0.35]];
+      for (const [xa, xb] of x1) el('polyline', { points: pts(m, [{ x: xa, z }, { x: xb, z }]), stroke: '#8a5a3c', 'stroke-width': 0.25, 'stroke-dasharray': '2 1' }, g);
+    }
+    const [lx, ly] = m.p(MAIN.x1 - 0.55, z15a); txt(g, lx - 0.8, ly - 1, 'h 1.50', { 'font-size': 1.7, fill: '#8a5a3c', 'text-anchor': 'end' });
+    el('polyline', { points: pts(m, [{ x: MAIN.x0, z: ROOF.zr }, { x: MAIN.x1, z: ROOF.zr }]), stroke: '#2e2629', 'stroke-width': 0.2, 'stroke-dasharray': '4 1 0.6 1' }, g);
+    const [fx, fy] = m.p(MAIN.x1 - 0.5, ROOF.zr); txt(g, fx + 1, fy - 1, 'First', { 'font-size': 1.7, fill: '#2e2629' });
+    el('rect', { ...m.rect(R(LUKARNE.x0, LUKARNE.x1, LUKARNE.z0, MAIN.z1)), fill: 'none', stroke: '#2e2629', 'stroke-width': 0.2, 'stroke-dasharray': '1.2 0.8' }, g);
+    const [kx, ky] = m.p(LUKARNE.x1 - 0.25, MAIN.z1 - 0.45); txt(g, kx, ky, 'Lukarne', { 'font-size': 1.7, fill: '#2e2629', 'text-anchor': 'end' });
+    for (const q of L.roofWindows || []) {
+      el('rect', { ...m.rect(q), fill: 'none', stroke: '#2e2629', 'stroke-width': 0.2, 'stroke-dasharray': '1 0.6' }, g);
+      const r = m.rect(q); txt(g, r.x + r.width / 2, r.y - 0.8, 'Dachfenster', { 'font-size': 1.6, 'text-anchor': 'middle', fill: '#2e2629' });
+    }
+  }
   // Raumbeschriftung
   for (const room of L.rooms) {
     if (room.stair || room.void) continue;
-    const c = centerOf(room.rects);
-    let [x, y] = m.p(c.x, c.z);
-    if (room.id === 'wohnen') [x, y] = m.p(10.5, 9.0);
-    if (room.id === 'eltern') [x, y] = m.p(5.6, 11.6);
-    if (room.id === 'entree') [x, y] = m.p(11.0, 6.9);
-    if (room.id === 'korridor') [x, y] = m.p(11.8, 9.1);
-    if (room.id === 'vorraum') [x, y] = m.p(11.8, 9.1);
-    const a = areaOf(room.rects);
-    const big = a > 6;
-    if (room.suite) txt(g, x, y - (big ? 4.4 : 3.6), room.suite === 'eltern' ? 'ELTERN-SUITE' : 'KINDER', { 'font-size': 1.7, 'text-anchor': 'middle', fill: room.suite === 'eltern' ? '#8a5a3c' : '#3f6f8a', 'font-weight': 700, 'letter-spacing': 0.2 });
-    txt(g, x, y - 1, room.name, { 'font-size': room.name.length > 16 ? 2.5 : big ? 2.9 : 2.3, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2e2629' });
-    txt(g, x, y + 2.4, `${a.toFixed(1)} m²`, { 'font-size': big ? 2.4 : 2.0, 'text-anchor': 'middle', fill: '#2e2629' });
-    txt(g, x, y + 4.8, FLOOR_NAME[room.floor] || '', { 'font-size': 1.7, 'text-anchor': 'middle', fill: '#8f857c' });
+    const c = LABEL_AT[room.id] ? { x: LABEL_AT[room.id][0], z: LABEL_AT[room.id][1] } : centerOf(room.rects);
+    const [x, y] = m.p(c.x, c.z);
+    const a = areaOf(room.rects), big = a > 6;
+    if (room.suite && a > 4) txt(g, x, y - (big ? 4.4 : 3.6), room.suite === 'eltern' ? 'ELTERN-SUITE' : 'KINDER', { 'font-size': 1.7, 'text-anchor': 'middle', fill: room.suite === 'eltern' ? '#8a5a3c' : '#3f6f8a', 'font-weight': 700, 'letter-spacing': 0.2 });
+    const t1 = txt(g, x, y - 1, room.name, { 'font-size': room.name.length > 14 ? 2.3 : big ? 2.9 : 2.3, 'text-anchor': 'middle', 'font-weight': 700, fill: '#2e2629' });
+    const t2 = txt(g, x, y + 2.4, `${a.toFixed(1)} m²`, { 'font-size': big ? 2.4 : 2.0, 'text-anchor': 'middle', fill: '#2e2629' });
+    const t3 = txt(g, x, y + 4.8, FLOOR_NAME[room.floor] || '', { 'font-size': 1.7, 'text-anchor': 'middle', fill: '#8f857c' });
+    for (const t of [t1, t2, t3]) { t.setAttribute('paint-order', 'stroke'); t.setAttribute('stroke', '#fff'); t.setAttribute('stroke-width', 0.7); }
   }
-  // Massketten: Strassenseite rechts (z-Werte als Plan-x), Nordseite oben (x-Werte als Plan-y)
-  const zStops = [HOUSE.z0, INNER.z0, 8.35, 8.5, 9.7, 9.85, INNER.z1, HOUSE.z1];
-  const xStops = [HOUSE.x0, INNER.x0, 6.75, 6.9, 9.3, 9.45, INNER.x1, HOUSE.x1];
-  dimChain(g, m, 'z', HOUSE.x0, zStops, -8);
-  dimChain(g, m, 'z', HOUSE.x0, [HOUSE.z0, HOUSE.z1], -15);
-  dimChain(g, m, 'x', HOUSE.z0, xStops, 8);
-  dimChain(g, m, 'x', HOUSE.z0, [HOUSE.x0, HOUSE.x1], 15);
-  // Seitenbezeichnungen
-  const [sx] = m.p(9, HOUSE.z0), [gx] = m.p(9, HOUSE.z1);
-  txt(g, sx + 24, m.p(8.8, 0)[1], 'Winikerstrasse (Osten)', { 'font-size': 2.4, 'text-anchor': 'middle', fill: '#8f857c', transform: `rotate(90 ${sx + 24} ${m.p(8.8, 0)[1]})` });
-  txt(g, gx - 8, m.p(8.8, 0)[1], 'Garten (Westen)', { 'font-size': 2.4, 'text-anchor': 'middle', fill: '#8f857c', transform: `rotate(-90 ${gx - 8} ${m.p(8.8, 0)[1]})` });
-  northArrow(g, -14, -18, 9);
-  // Schnitthöhe / Kote
-  const kote = L.key === 'ug' ? '−2.70' : L.key === 'eg' ? '±0.00' : '+2.85';
-  txt(g, 0, 104, `OK fertig Boden ${kote} · lichte Raumhöhe ${L.key === 'ug' ? '2.40' : '2.55'} m`, { 'font-size': 2.3, fill: '#2e2629' });
+  // Massketten: aus den Räumen an der Strassenseite (x) und an der Nordseite (z)
+  const top = isDG ? [MAIN] : HOUSE_RECTS, zEnd = isDG ? MAIN.z1 : ANNEX.z1;
+  const near = (a, b) => Math.abs(a - b) < 0.01;
+  const uniq = (arr) => [...new Set(arr.map((v) => v.toFixed(3)))].map(Number).sort((a, b) => a - b);
+  const inner0 = MAIN.z0 + 0.35, innerN = MAIN.x0 + 0.35;
+  const rects = L.rooms.flatMap((q) => q.rects);
+  const xStops = uniq([MAIN.x0, MAIN.x1, ...rects.filter((q) => near(q.z0, inner0)).flatMap((q) => [q.x0, q.x1])]);
+  const zStops = uniq([MAIN.z0, zEnd, ...rects.filter((q) => near(q.x0, innerN)).flatMap((q) => [q.z0, q.z1]).filter((z) => z <= zEnd)]);
+  dimChain(g, m, 'z', MAIN.x0, zStops, -8);
+  dimChain(g, m, 'z', MAIN.x0, isDG ? [MAIN.z0, MAIN.z1] : [MAIN.z0, MAIN.z1, ANNEX.z1], -15);
+  dimChain(g, m, 'x', MAIN.z0, xStops, 8);
+  dimChain(g, m, 'x', MAIN.z0, [MAIN.x0, MAIN.x1], 15);
+  if (!isDG) dimChain(g, m, 'x', ANNEX.z1, [ANNEX.x0, ANNEX.x1], -8);
+  const [sx] = m.p(9, MAIN.z0), [gx] = m.p(9, ANNEX.z1), [, my] = m.p((MAIN.x0 + MAIN.x1) / 2, 0);
+  txt(g, sx + 24, my, 'Winikerstrasse (Osten)', { 'font-size': 2.4, 'text-anchor': 'middle', fill: '#8f857c', transform: `rotate(90 ${sx + 24} ${my})` });
+  txt(g, gx - 14, my, 'Garten (Westen)', { 'font-size': 2.4, 'text-anchor': 'middle', fill: '#8f857c', transform: `rotate(-90 ${gx - 14} ${my})` });
+  northArrow(g, -20, -20, 9);
+  const kote = { ug: '−2.70 · lichte Raumhöhe 2.40 m', eg: '±0.00 · lichte Raumhöhe 2.60 m', og: '+2.90 · lichte Raumhöhe 2.50 m',
+    dg: `+5.70 · Kniestock 0.90 m, unter dem First ca. ${(ROOF.knee + T40 * (MAIN.z1 - MAIN.z0) / 2).toFixed(2)} m, Dachneigung ${ROOF.pitch}°` }[L.key];
+  txt(g, -20, 110, `OK fertig Boden ${kote}`, { 'font-size': 2.3, fill: '#2e2629' });
   return m;
 }
 
@@ -266,7 +288,7 @@ function drawStair(g, m, L) {
   const room = L.rooms.find((q) => q.stair || q.void);
   if (!room) return;
   const fw = STAIR.flightW, fe = STAIR.flightE, ld = STAIR.landing, run = 0.25;
-  const H = L.key === 'ug' ? -Y_UG : Y_OG, rise = H / 16 * 1000;
+  const H = L.key === 'ug' ? -Y_UG : L.key === 'eg' ? Y_OG : Y_DG - Y_OG, rise = H / 16 * 1000;
   const dashed = !!room.void;
   const lineA = { stroke: '#2e2629', 'stroke-width': 0.18, ...(dashed ? { 'stroke-dasharray': '1 0.8' } : {}) };
   el('rect', { ...m.rect(CORE), fill: '#fff' }, g);
@@ -279,17 +301,19 @@ function drawStair(g, m, L) {
     }
   }
   el('rect', { ...m.rect(STAIR.wall), fill: dashed ? 'none' : '#6b625c', ...(dashed ? lineA : {}) }, g);
-  // Laufpfeil: Antritt westlicher Lauf -> Podest -> östlicher Lauf (Austritt)
   const cxW = (fw.x0 + fw.x1) / 2, cxE = (fe.x0 + fe.x1) / 2, zt = (ld.z0 + ld.z1) / 2;
   const path = [{ x: cxW, z: fw.z1 - 0.12 }, { x: cxW, z: zt }, { x: cxE, z: zt }, { x: cxE, z: fe.z1 - 0.15 }];
-  el('polyline', { points: pts(m, path), fill: 'none', stroke: '#8a5a3c', 'stroke-width': 0.35 }, g);
-  el('circle', { cx: m.p(path[0].x, path[0].z)[0], cy: m.p(path[0].x, path[0].z)[1], r: 0.8, fill: '#8a5a3c' }, g);
-  const [ax, ay] = m.p(path[3].x, path[3].z);
-  el('path', { d: `M${ax} ${ay - 1.4} L${ax - 2.2} ${ay} L${ax} ${ay + 1.4} Z`, fill: '#8a5a3c' }, g);
-  const label = L.key === 'ug' ? 'rauf ins EG' : L.key === 'eg' ? 'rauf ins OG · vom UG' : 'Luftraum';
-  const [tx, ty] = m.p(8.1, 5.55);
+  if (!dashed) {
+    el('polyline', { points: pts(m, path), fill: 'none', stroke: '#8a5a3c', 'stroke-width': 0.35 }, g);
+    el('circle', { cx: m.p(path[0].x, path[0].z)[0], cy: m.p(path[0].x, path[0].z)[1], r: 0.8, fill: '#8a5a3c' }, g);
+    const [ax, ay] = m.p(path[3].x, path[3].z);
+    el('path', { d: `M${ax} ${ay - 1.4} L${ax - 2.2} ${ay} L${ax} ${ay + 1.4} Z`, fill: '#8a5a3c' }, g);
+  }
+  const label = { ug: 'rauf ins EG', eg: 'rauf ins OG · vom UG', og: 'rauf ins DG · vom EG', dg: 'Ankunft vom OG' }[L.key];
+  const lx = (ld.x0 + ld.x1) / 2;
+  const [tx, ty] = m.p(lx, ld.z0 + 0.3);
   txt(g, tx, ty, label, { 'font-size': 1.9, 'text-anchor': 'middle', fill: '#8a5a3c', 'font-weight': 700, transform: `rotate(-90 ${tx} ${ty})` });
-  if (L.key !== 'og') { const [ux, uy] = m.p(8.1, 6.4); txt(g, ux, uy, `16 Stg. ${Math.round(rise)}/250`, { 'font-size': 1.6, 'text-anchor': 'middle', fill: '#6b625c', transform: `rotate(-90 ${ux} ${uy})` }); }
+  if (!dashed) { const [ux, uy] = m.p(lx, ld.z0 + 0.95); txt(g, ux, uy, `16 Stg. ${Math.round(rise)}/250`, { 'font-size': 1.6, 'text-anchor': 'middle', fill: '#6b625c', transform: `rotate(-90 ${ux} ${uy})` }); }
 }
 
 // ---------- Situationsplan 1:200 ----------
@@ -334,25 +358,28 @@ function drawSituation(svg) {
   const ba = buildArea();
   el('polygon', { points: pts(m, ba), fill: 'none', stroke: '#7a5a46', 'stroke-width': 0.25, 'stroke-dasharray': '1.5 1' }, g);
   const sq = (q, fill, extra = {}) => el('rect', { ...m.rect(q), fill, stroke: '#8f857c', 'stroke-width': 0.15, ...extra }, g);
-  sq(site.parking, '#e3e0da', { 'stroke-dasharray': '1 0.6' }); sq(site.path, '#e3e0da'); sq(R(10.2, 13.6, 4.4, 5.0), '#e3e0da'); sq(site.bins, '#e3e0da');
-  sq(site.terrace, '#efe6d6'); sq(site.beet, '#d9c7a8');
-  sq(HOUSE, '#2e2629');
-  const [hx, hy] = m.p((HOUSE.x0 + HOUSE.x1) / 2, (HOUSE.z0 + HOUSE.z1) / 2);
+  sq(site.parking, '#e3e0da', { 'stroke-dasharray': '1 0.6' }); sq(site.path, '#e3e0da'); sq(site.drive, '#e3e0da');
+  for (const q of site.terrace) sq(q, '#efe6d6');
+  sq(site.beet, '#d9c7a8');
+  for (const q of HOUSE_RECTS) sq(q, '#2e2629', { stroke: '#2e2629' });
+  // First und Lukarne
+  el('polyline', { points: pts(m, [{ x: MAIN.x0, z: ROOF.zr }, { x: MAIN.x1, z: ROOF.zr }]), stroke: '#fff', 'stroke-width': 0.3, 'stroke-dasharray': '2 0.8 0.5 0.8' }, g);
+  const [hx, hy] = m.p((MAIN.x0 + MAIN.x1) / 2, MAIN.z0 + 1.7);
   txt(g, hx, hy - 1, 'EFH', { 'font-size': 3, 'text-anchor': 'middle', fill: '#fff', 'font-weight': 700 });
-  txt(g, hx, hy + 3, '9.60 x 9.00', { 'font-size': 2.2, 'text-anchor': 'middle', fill: '#fff' });
+  txt(g, hx, hy + 2.5, '8.80 x 6.55', { 'font-size': 2.0, 'text-anchor': 'middle', fill: '#fff' });
+  const [ex, ey] = m.p(site.probe.x, site.probe.z); el('circle', { cx: ex, cy: ey, r: 1.2, fill: '#2f6f9e' }, g);
   const lab = (x, z, s, size = 2.2, fill = '#2e2629') => { const [px, py] = m.p(x, z); txt(g, px, py, s, { 'font-size': size, 'text-anchor': 'middle', fill }); };
-  lab(2.5, 2.65, 'Carport'); lab(3.4, 2.65, '2 Plätze', 1.8); lab(8.5, 15.6, 'Sitzplatz'); lab(15.8, 1.6, 'Container', 1.8);
-  lab(2.8, 19.6, 'Hochbeete', 1.8); lab(15.9, 13.2, 'Parzelle B3568', 2.4, '#d2402a'); lab(16.5, 13.2, '382 m²', 2.4, '#d2402a');
+  const pc = { x: (site.parking.x0 + site.parking.x1) / 2, z: (site.parking.z0 + site.parking.z1) / 2 };
+  lab(pc.x - 0.4, pc.z, 'Carport'); lab(pc.x + 0.6, pc.z, '2 Autos', 1.8); lab(12.0, 14.6, 'Sitzplatz', 1.8);
+  lab(site.probe.x + 1.6, site.probe.z, 'Erdsonde', 1.8); lab(2.8, 18.6, 'Hochbeete', 1.8);
+  lab(6.2, 19.5, 'Parzelle B3568', 2.4, '#d2402a'); lab(6.8, 19.5, '382 m²', 2.4, '#d2402a');
   const rm = P(1530, 400); const [rx, ry] = m.p(rm.x, rm.z);
   txt(g, rx, ry, 'Winikerstrasse', { 'font-size': 2.8, 'text-anchor': 'middle', fill: '#6b625c', transform: `rotate(${Math.atan2(1, 0) * 180 / Math.PI} ${rx} ${ry})` });
   const lp = P(1300, 880); const [fx, fy] = m.p(lp.x, lp.z);
   txt(g, fx, fy, 'Fussweg', { 'font-size': 2, 'text-anchor': 'middle', fill: '#6b625c' });
   // Abstände (Lot auf die Grenzen)
   const [pA, pB, pC, pD] = PARCEL_POLY;
-  const dists = [
-    [{ x: HOUSE.x0, z: 9.5 }, pA, pB], [{ x: 8.0, z: HOUSE.z0 }, pB, pC], [{ x: HOUSE.x1, z: 9.5 }, pC, pD], [{ x: HOUSE.x1, z: HOUSE.z1 }, pD, pA],
-  ];
-  for (const [p, a, b] of dists) {
+  for (const [, p, a, b] of DISTS()) {
     const r = footOn(p, a, b), [x1, y1] = m.p(p.x, p.z), [x2, y2] = m.p(r.f.x, r.f.z);
     el('line', { x1, y1, x2, y2, stroke: '#2e2629', 'stroke-width': 0.25 }, g);
     for (const [x, y] of [[x1, y1], [x2, y2]]) el('circle', { cx: x, cy: y, r: 0.5, fill: '#2e2629' }, g);
@@ -374,12 +401,17 @@ function drawSituation(svg) {
   for (let i = 0; i < 5; i++) el('rect', { x: i * 10, y: 0, width: 10, height: 1.5, fill: i % 2 ? '#fff' : '#2e2629', stroke: '#2e2629', 'stroke-width': 0.2 }, sb);
   txt(sb, 0, -1, '0', { 'font-size': 2 }); txt(sb, 50, -1, '10 m', { 'font-size': 2, 'text-anchor': 'middle' });
 }
+const DISTS = () => {
+  const [pA, pB, pC, pD] = PARCEL_POLY;
+  return [['Nord (min. 5.0)', { x: MAIN.x0, z: 12.0 }, pA, pB], ['Strasse (min. 6.0)', { x: 10.5, z: MAIN.z0 }, pB, pC], ['Fussweg (min. 3.5)', { x: MAIN.x1, z: MAIN.z0 }, pC, pD],
+    ['Südwest (min. 5.0)', { x: MAIN.x1, z: MAIN.z1 }, pD, pA], ['Südwest Anbau', { x: ANNEX.x1, z: ANNEX.z1 }, pD, pA]];
+};
 function buildArea() {
-  const pts0 = PARCEL_POLY, n = pts0.length, a = ZONE.abstand;
+  const pts0 = PARCEL_POLY, n = pts0.length, AB = [ZONE.abstand, ZONE.strasse, ZONE.weg, ZONE.abstand];
   let sgn = 0; for (let i = 0; i < n; i++) { const p = pts0[i], q = pts0[(i + 1) % n]; sgn += p.x * q.z - q.x * p.z; }
   const lines = pts0.map((p, i) => {
     const q = pts0[(i + 1) % n], dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
-    const nx = (sgn > 0 ? -dz : dz) / l, nz = (sgn > 0 ? dx : -dx) / l;
+    const nx = (sgn > 0 ? -dz : dz) / l, nz = (sgn > 0 ? dx : -dx) / l, a = AB[i];
     return { p: { x: p.x + nx * a, z: p.z + nz * a }, d: { x: dx / l, z: dz / l } };
   });
   return lines.map((L1, i) => {
@@ -392,45 +424,49 @@ function buildArea() {
 // ---------- Blätter ----------
 const roomArea = (r) => (r.void ? 0 : areaOf(r.rects));
 const net = (L) => L.rooms.reduce((s, r) => s + roomArea(r), 0);
+const [L_UG, , L_OG, L_DG] = levels;
 const SHEETS = [
   { key: 'sit', title: 'Situation', scale: '1:200' },
-  { key: 'ug', title: 'Grundriss Untergeschoss', scale: '1:100' },
-  { key: 'eg', title: 'Grundriss Erdgeschoss', scale: '1:100' },
-  { key: 'og', title: 'Grundriss Obergeschoss', scale: '1:100' },
+  { key: 'ug', title: 'Untergeschoss', scale: '1:100', L: L_UG },
+  { key: 'egA', title: 'Erdgeschoss Variante A', scale: '1:100', L: egVariants.A },
+  { key: 'egB', title: 'Erdgeschoss Variante B', scale: '1:100', L: egVariants.B },
+  { key: 'og', title: 'Obergeschoss', scale: '1:100', L: L_OG },
+  { key: 'dg', title: 'Dachgeschoss', scale: '1:100', L: L_DG },
 ];
+const SUB = { egA: 'Reduit, L-Küche, Tisch für 8', egB: 'Kochinsel, Vorratsschrank, Tisch für 8', dg: 'Eltern-Suite unter dem Satteldach' };
 const root = document.getElementById('sheets');
 SHEETS.forEach((sh, idx) => {
   const sec = document.createElement('section'); sec.className = 'sheet'; sec.id = sh.key; root.appendChild(sec);
   const svg = el('svg', { viewBox: '0 0 277 190', width: '277mm', height: '190mm', 'font-family': 'Avenir Next, Segoe UI, Helvetica, Arial, sans-serif' }, sec);
-  if (sh.key === 'sit') drawSituation(svg); else drawLevel(svg, levels.find((l) => l.key === sh.key));
-  // Planköpfe rechts
+  if (sh.key === 'sit') drawSituation(svg); else drawLevel(svg, sh.L);
   const tb = el('g', { transform: 'translate(214 12)' }, svg);
   el('rect', { x: 0, y: 0, width: 63, height: 178, fill: '#fff', stroke: '#2e2629', 'stroke-width': 0.3 }, tb);
   txt(tb, 4, 8, 'EINFAMILIENHAUS', { 'font-size': 2.4, 'font-weight': 700, fill: '#7a5a46', 'letter-spacing': 0.3 });
   txt(tb, 4, 13, 'Winikerstrasse, 8610 Uster', { 'font-size': 2.6, fill: '#2e2629' });
   txt(tb, 4, 17.5, 'Parzelle B3568 · 382 m²', { 'font-size': 2.3, fill: '#6b625c' });
   el('line', { x1: 0, y1: 21, x2: 63, y2: 21, stroke: '#2e2629', 'stroke-width': 0.2 }, tb);
-  txt(tb, 4, 29, sh.title, { 'font-size': 3.6, 'font-weight': 700, fill: '#2e2629' });
-  txt(tb, 4, 34.5, `Massstab ${sh.scale} (A4 quer) · Plan ${idx + 1}/4`, { 'font-size': 2.2, fill: '#6b625c' });
-  el('line', { x1: 0, y1: 38, x2: 63, y2: 38, stroke: '#2e2629', 'stroke-width': 0.2 }, tb);
-  let y = 45;
+  txt(tb, 4, 28.5, sh.title, { 'font-size': sh.title.length > 18 ? 3.1 : 3.6, 'font-weight': 700, fill: '#2e2629' });
+  txt(tb, 4, 33.5, SUB[sh.key] || '', { 'font-size': 2.2, fill: '#2e2629' });
+  txt(tb, 4, 37.5, `Massstab ${sh.scale} (A4 quer) · Plan ${idx + 1}/${SHEETS.length}`, { 'font-size': 2.2, fill: '#6b625c' });
+  el('line', { x1: 0, y1: 40.5, x2: 63, y2: 40.5, stroke: '#2e2629', 'stroke-width': 0.2 }, tb);
+  let y = 47;
   const row = (a, b, bold = false, color = '#2e2629') => {
     txt(tb, 4, y, a, { 'font-size': 2.3, fill: color, 'font-weight': bold ? 700 : 400 });
     txt(tb, 59, y, b, { 'font-size': 2.3, fill: color, 'text-anchor': 'end', 'font-weight': bold ? 700 : 400 });
     y += 4.2;
   };
+  const legendBox = (items) => { for (const [c, s, line] of items) { el('rect', { x: 4, y: y - 2.2, width: 4, height: line ? 0.5 : 2.6, fill: c, stroke: line ? 'none' : '#8f857c', 'stroke-width': 0.15 }, tb); txt(tb, 10, y, s, { 'font-size': 2.2, fill: '#2e2629' }); y += 4; } };
   if (sh.key === 'sit') {
-    row('Grundstück', '382 m²', true); row('Hausgrundfläche', '86.4 m²'); row('Zone (angenommen)', 'W2/40');
-    row('Grenzabstand (angenommen)', '4.00 m'); row('Anrechenbar EG + OG', '147.7 m²'); row('Ausnützung', '38.7 %', true);
-    y += 2; row('Abstände Haus', '', true);
-    const [pA, pB, pC, pD] = PARCEL_POLY;
-    const D = [['Nord', { x: HOUSE.x0, z: 9.5 }, pA, pB], ['Strasse (Ost)', { x: 8.0, z: HOUSE.z0 }, pB, pC], ['Süd (Fussweg)', { x: HOUSE.x1, z: 9.5 }, pC, pD], ['Südwest', { x: HOUSE.x1, z: HOUSE.z1 }, pD, pA]];
-    for (const [n, p, a, b] of D) row(n, `${footOn(p, a, b).d.toFixed(2)} m`);
-    y += 2;
-    const legend = [['#d2402a', 'Parzellengrenze'], ['#7a5a46', 'Baubereich (4 m)'], ['#2e2629', 'Neubau EFH'], ['#d6d1c9', 'Nachbargebäude']];
-    for (const [c, s] of legend) { el('rect', { x: 4, y: y - 2.2, width: 4, height: 2.6, fill: c }, tb); txt(tb, 10, y, s, { 'font-size': 2.2, fill: '#2e2629' }); y += 4; }
+    const inner = areaOf(INNER_RECTS);
+    row('Grundstück', '382 m²', true); row('Hausgrundfläche', `${areaOf(HOUSE_RECTS).toFixed(1)} m²`); row('Zone (angenommen)', 'W2/40');
+    row('Grundabstand', '5.00 m'); row('Strassenabstand', '6.00 m'); row('Wegabstand', '3.50 m');
+    row('Anrechenbar EG + OG', `${(inner * 2).toFixed(1)} m²`); row('Ausnützung', `${(inner * 2 / 382 * 100).toFixed(1)} %`, true);
+    y += 1; row('Abstände Haus', '', true);
+    for (const [n, p, a, b] of DISTS()) row(n, `${footOn(p, a, b).d.toFixed(2)} m`);
+    y += 1;
+    legendBox([['#d2402a', 'Parzellengrenze'], ['#7a5a46', 'Baubereich 5 / 6 / 3.5 m'], ['#2e2629', 'Neubau EFH'], ['#d6d1c9', 'Nachbargebäude'], ['#2f6f9e', 'Erdsonde ca. 180 m']]);
   } else {
-    const L = levels.find((l) => l.key === sh.key);
+    const L = sh.L;
     row('Raum', 'Fläche', true);
     for (const r of L.rooms) {
       if (r.void) continue;
@@ -438,14 +474,18 @@ SHEETS.forEach((sh, idx) => {
     }
     el('line', { x1: 4, y1: y - 2.6, x2: 59, y2: y - 2.6, stroke: '#2e2629', 'stroke-width': 0.15 }, tb);
     row('Total netto', `${net(L).toFixed(1)} m²`, true);
-    if (sh.key === 'og') {
-      y += 2;
-      for (const [c, s] of [['#f4e6da', 'Eltern-Suite'], ['#e0ecf3', 'Kinder']]) { el('rect', { x: 4, y: y - 2.2, width: 4, height: 2.6, fill: c, stroke: '#8f857c', 'stroke-width': 0.15 }, tb); txt(tb, 10, y, s, { 'font-size': 2.2, fill: '#2e2629' }); y += 4; }
+    if (sh.key === 'dg') {
+      let a15 = 0; for (const q of DG_INNER) for (let x = q.x0 + 0.025; x < q.x1; x += 0.05) for (let z = q.z0 + 0.025; z < q.z1; z += 0.05) if (dgHeight(z, x) >= 1.5) a15 += 0.0025;
+      row('Davon über 1.50 m', `${a15.toFixed(1)} m²`); row('Dachterrasse', `${((ANNEX.x1 - ANNEX.x0) * (ANNEX.z1 - ANNEX.z0)).toFixed(1)} m²`);
     }
     y += 2;
-    for (const [c, s] of [['#2e2629', 'Aussenwand 35 cm'], ['#6b625c', 'Innenwand 15 cm']]) { el('rect', { x: 4, y: y - 2.2, width: 4, height: 2.6, fill: c }, tb); txt(tb, 10, y, s, { 'font-size': 2.2, fill: '#2e2629' }); y += 4; }
-    if (sh.key === 'ug') { txt(tb, 4, y, 'LS = Lichtschacht', { 'font-size': 2.2, fill: '#2e2629' }); y += 4; }
+    if (['og', 'dg'].includes(sh.key)) legendBox([['#f4e6da', 'Eltern-Suite'], ['#e0ecf3', 'Kinder']]);
+    if (sh.key.startsWith('eg')) legendBox([['#eceae6', 'Platten (Küchenzone)']]);
+    legendBox([['#2e2629', 'Aussenwand 35 cm'], ['#6b625c', 'Innenwand 15 cm']]);
+    if (sh.key === 'dg') legendBox([['#8a5a3c', 'Lichte Höhe 1.50 m', true]]);
+    if (sh.key === 'ug') { txt(tb, 4, y, 'LS = Lichtschacht, WP = Wärmepumpe', { 'font-size': 2.1, fill: '#2e2629' }); y += 4; txt(tb, 4, y, 'WT = Waschturm', { 'font-size': 2.1, fill: '#2e2629' }); y += 4; }
+    txt(tb, 4, y, 'Bodenheizung in allen Räumen', { 'font-size': 2.1, fill: '#2e2629' }); y += 4;
   }
-  const notes = ['Machbarkeitsstudie, Masse ca.', 'Nicht für die Ausführung.', 'Parzelle gemäss Katasterplan,', 'Zone und Abstände angenommen.', 'Stand 15.12.2026'];
+  const notes = ['Machbarkeitsstudie, Masse ca.', 'Nicht für die Ausführung.', 'Parzelle gemäss Katasterplan,', 'Abstände streng angenommen.', 'Stand 15.12.2026'];
   notes.forEach((s, i) => txt(tb, 4, 158 + i * 3.8, s, { 'font-size': 2.1, fill: '#6b625c' }));
 });
