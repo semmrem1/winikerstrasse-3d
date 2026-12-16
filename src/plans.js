@@ -357,6 +357,15 @@ function drawSituation(svg) {
   el('polygon', { points: pts(m, PARCEL_POLY), fill: '#eef3e6', stroke: '#d2402a', 'stroke-width': 0.5 }, g);
   const ba = buildArea();
   el('polygon', { points: pts(m, ba), fill: 'none', stroke: '#7a5a46', 'stroke-width': 0.25, 'stroke-dasharray': '1.5 1' }, g);
+  {
+    // Verkehrsbaulinie parallel zur Strassengrenze B-C, über die Parzelle hinaus
+    const [, B, C] = PARCEL_POLY, dx = C.x - B.x, dz = C.z - B.z, l = Math.hypot(dx, dz), u = { x: dx / l, z: dz / l };
+    const c = ba.reduce((s, q) => ({ x: s.x + q.x / ba.length, z: s.z + q.z / ba.length }), { x: 0, z: 0 });
+    let nrm = { x: -u.z, z: u.x }; if ((c.x - B.x) * nrm.x + (c.z - B.z) * nrm.z < 0) nrm = { x: -nrm.x, z: -nrm.z };
+    const o = { x: B.x + nrm.x * ZONE.strasse, z: B.z + nrm.z * ZONE.strasse };
+    const bl = [{ x: o.x - u.x * 6, z: o.z - u.z * 6 }, { x: o.x + u.x * (l + 6), z: o.z + u.z * (l + 6) }];
+    el('polyline', { points: pts(m, bl), fill: 'none', stroke: '#7fb7dc', 'stroke-width': 0.9, 'stroke-opacity': 0.85 }, g);
+  }
   const sq = (q, fill, extra = {}) => el('rect', { ...m.rect(q), fill, stroke: '#8f857c', 'stroke-width': 0.15, ...extra }, g);
   sq(site.parking, '#e3e0da', { 'stroke-dasharray': '1 0.6' }); sq(site.path, '#e3e0da'); sq(site.drive, '#e3e0da');
   for (const q of site.terrace) sq(q, '#efe6d6');
@@ -370,7 +379,7 @@ function drawSituation(svg) {
   const [ex, ey] = m.p(site.probe.x, site.probe.z); el('circle', { cx: ex, cy: ey, r: 1.2, fill: '#2f6f9e' }, g);
   const lab = (x, z, s, size = 2.2, fill = '#2e2629') => { const [px, py] = m.p(x, z); txt(g, px, py, s, { 'font-size': size, 'text-anchor': 'middle', fill }); };
   const pc = { x: (site.parking.x0 + site.parking.x1) / 2, z: (site.parking.z0 + site.parking.z1) / 2 };
-  lab(pc.x - 0.4, pc.z, 'Carport'); lab(pc.x + 0.6, pc.z, '2 Autos', 1.8); lab(12.0, 14.6, 'Sitzplatz', 1.8);
+  lab(pc.x - 0.4, pc.z, 'Parkplätze'); lab(pc.x + 0.6, pc.z, '2 Autos', 1.8); lab(12.0, 14.6, 'Sitzplatz', 1.8);
   lab(site.probe.x + 1.6, site.probe.z, 'Erdsonde', 1.8); lab(2.8, 18.6, 'Hochbeete', 1.8);
   lab(6.2, 19.5, 'Parzelle B3568', 2.4, '#d2402a'); lab(6.8, 19.5, '382 m²', 2.4, '#d2402a');
   const rm = P(1530, 400); const [rx, ry] = m.p(rm.x, rm.z);
@@ -403,7 +412,7 @@ function drawSituation(svg) {
 }
 const DISTS = () => {
   const [pA, pB, pC, pD] = PARCEL_POLY;
-  return [['Nord (min. 5.0)', { x: MAIN.x0, z: 12.0 }, pA, pB], ['Strasse (min. 6.0)', { x: 10.5, z: MAIN.z0 }, pB, pC], ['Fussweg (min. 3.5)', { x: MAIN.x1, z: MAIN.z0 }, pC, pD],
+  return [['Nord (min. 5.0)', { x: MAIN.x0, z: 12.0 }, pA, pB], ['Strasse (Baulinie ca. 5.9)', { x: 10.5, z: MAIN.z0 }, pB, pC], ['Fussweg (min. 3.5)', { x: MAIN.x1, z: MAIN.z0 }, pC, pD],
     ['Südwest (min. 5.0)', { x: MAIN.x1, z: MAIN.z1 }, pD, pA], ['Südwest Anbau', { x: ANNEX.x1, z: ANNEX.z1 }, pD, pA]];
 };
 function buildArea() {
@@ -458,13 +467,13 @@ SHEETS.forEach((sh, idx) => {
   const legendBox = (items) => { for (const [c, s, line] of items) { el('rect', { x: 4, y: y - 2.2, width: 4, height: line ? 0.5 : 2.6, fill: c, stroke: line ? 'none' : '#8f857c', 'stroke-width': 0.15 }, tb); txt(tb, 10, y, s, { 'font-size': 2.2, fill: '#2e2629' }); y += 4; } };
   if (sh.key === 'sit') {
     const inner = areaOf(INNER_RECTS);
-    row('Grundstück', '382 m²', true); row('Hausgrundfläche', `${areaOf(HOUSE_RECTS).toFixed(1)} m²`); row('Zone (angenommen)', 'W2/40');
-    row('Grundabstand', '5.00 m'); row('Strassenabstand', '6.00 m'); row('Wegabstand', '3.50 m');
+    row('Grundstück', '382 m²', true); row('Hausgrundfläche', `${areaOf(HOUSE_RECTS).toFixed(1)} m²`); row('Zone', 'W2/40');
+    row('Grundabstand', '5.00 m'); row('Baulinie ab Strasse', `ca. ${ZONE.strasse.toFixed(2)} m`); row('Wegabstand', '3.50 m');
     row('Anrechenbar EG + OG', `${(inner * 2).toFixed(1)} m²`); row('Ausnützung', `${(inner * 2 / 382 * 100).toFixed(1)} %`, true);
     y += 1; row('Abstände Haus', '', true);
     for (const [n, p, a, b] of DISTS()) row(n, `${footOn(p, a, b).d.toFixed(2)} m`);
     y += 1;
-    legendBox([['#d2402a', 'Parzellengrenze'], ['#7a5a46', 'Baubereich 5 / 6 / 3.5 m'], ['#2e2629', 'Neubau EFH'], ['#d6d1c9', 'Nachbargebäude'], ['#2f6f9e', 'Erdsonde ca. 180 m']]);
+    legendBox([['#d2402a', 'Parzellengrenze'], ['#7a5a46', 'Baubereich 5.0 m / Baulinie / 3.5 m'], ['#7fb7dc', 'Verkehrsbaulinie'], ['#2e2629', 'Neubau EFH'], ['#d6d1c9', 'Nachbargebäude'], ['#2f6f9e', 'Erdsonde ca. 180 m']]);
   } else {
     const L = sh.L;
     row('Raum', 'Fläche', true);
@@ -486,6 +495,6 @@ SHEETS.forEach((sh, idx) => {
     if (sh.key === 'ug') { txt(tb, 4, y, 'LS = Lichtschacht, WP = Wärmepumpe', { 'font-size': 2.1, fill: '#2e2629' }); y += 4; txt(tb, 4, y, 'WT = Waschturm', { 'font-size': 2.1, fill: '#2e2629' }); y += 4; }
     txt(tb, 4, y, 'Bodenheizung in allen Räumen', { 'font-size': 2.1, fill: '#2e2629' }); y += 4;
   }
-  const notes = ['Machbarkeitsstudie, Masse ca.', 'Nicht für die Ausführung.', 'Parzelle gemäss Katasterplan,', 'Abstände streng angenommen.', 'Stand 15.12.2026'];
+  const notes = ['Machbarkeitsstudie, Masse ca.', 'Nicht für die Ausführung.', 'Parzelle gemäss Katasterplan,', 'Abstände gemäss Stadt Uster,', 'Baulinie aus ÖREB-Plan.', 'Stand 16.12.2026'];
   notes.forEach((s, i) => txt(tb, 4, 158 + i * 3.8, s, { 'font-size': 2.1, fill: '#6b625c' }));
 });

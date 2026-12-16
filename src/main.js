@@ -62,7 +62,7 @@ const footOn = (pt, a, b) => {
 const [pA, pB, pC, pD] = PARCEL_POLY;
 const DIST = [
   { name: 'Nord', min: ZONE.abstand, from: { x: MAIN.x0, z: 12.0 }, ...footOn({ x: MAIN.x0, z: 12.0 }, pA, pB) },
-  { name: 'Strasse', min: ZONE.strasse, from: { x: 10.5, z: MAIN.z0 }, ...footOn({ x: 10.5, z: MAIN.z0 }, pB, pC) },
+  { name: 'Strasse (Baulinie)', min: ZONE.strasse, from: { x: 10.5, z: MAIN.z0 }, ...footOn({ x: 10.5, z: MAIN.z0 }, pB, pC) },
   { name: 'Fussweg', min: ZONE.weg, from: { x: MAIN.x1, z: MAIN.z0 }, ...footOn({ x: MAIN.x1, z: MAIN.z0 }, pC, pD) },
   { name: 'Südwest', min: ZONE.abstand, from: { x: MAIN.x1, z: MAIN.z1 }, ...footOn({ x: MAIN.x1, z: MAIN.z1 }, pD, pA) },
   { name: 'Südwest Anbau', min: ZONE.abstand, from: { x: ANNEX.x1, z: ANNEX.z1 }, ...footOn({ x: ANNEX.x1, z: ANNEX.z1 }, pD, pA) },
@@ -433,7 +433,20 @@ const buildArea = (() => {
   }
 }
 
-// Parkierung: Carport für 2 Autos im Süden beim Fussweg, Zugang zur Haustür
+// Verkehrsbaulinie Winikerstrasse: parallel zur Strassengrenze B-C, über die Parzelle hinaus verlängert (wie im ÖREB-Plan)
+const baulinie = (() => {
+  const [, B, C] = PARCEL_POLY, dx = C.x - B.x, dz = C.z - B.z, l = Math.hypot(dx, dz), u = { x: dx / l, z: dz / l };
+  const c = buildArea.reduce((s, p) => ({ x: s.x + p.x / buildArea.length, z: s.z + p.z / buildArea.length }), { x: 0, z: 0 });
+  let nrm = { x: -u.z, z: u.x }; if ((c.x - B.x) * nrm.x + (c.z - B.z) * nrm.z < 0) nrm = { x: -nrm.x, z: -nrm.z };
+  const o = { x: B.x + nrm.x * ZONE.strasse, z: B.z + nrm.z * ZONE.strasse };
+  return [{ x: o.x - u.x * 14, z: o.z - u.z * 14 }, { x: o.x + u.x * (l + 14), z: o.z + u.z * (l + 14) }];
+})();
+{
+  const bm = new THREE.MeshBasicMaterial({ color: 0x7fb7dc, transparent: true, opacity: 0.85 });
+  const m = segBox(baulinie[0], baulinie[1], 0.45, 0.035, 0.03, bm, zoneG); m.castShadow = false;
+}
+
+// Parkierung: 2 offene Parkplätze im Süden beim Fussweg (vor der Baulinie, ohne Dach), Zugang zur Haustür
 const paving = mat(0xd3cec4, { map: tileTex, roughness: 0.8 });
 siteG.add(plane(site.parking, mat(0xa9a59d, { map: speckTex }), 1, 1, 0.02));
 siteG.add(box(R((site.parking.x0 + site.parking.x1) / 2 - 0.06, (site.parking.x0 + site.parking.x1) / 2 + 0.06, site.parking.z0, site.parking.z1), 0.02, 0.035, mat(0xf0f0f0)));
@@ -441,11 +454,7 @@ siteG.add(plane(site.path, paving, 0.6, 0.4, 0.025));
 siteG.add(plane(site.drive, paving, 0.6, 0.4, 0.025));
 siteG.add(plane(R(site.path.x0, site.path.x1, 0.0, 0.2), paving, 0.6, 0.4, 0.025));
 {
-  const post = mat(0x3a3634), roof = mat(0x4f4b47, { roughness: 0.5 }), green = mat(0x7d9a6b, { flatShading: true });
   const p = site.parking;
-  for (const x of [p.x0 + 0.05, p.x1 - 0.17]) for (const z of [p.z0 + 0.3, p.z1 - 0.2]) part(siteG, x, x + 0.12, z, z + 0.12, 0, 2.5, post);
-  part(siteG, p.x0 - 0.1, p.x1 + 0.1, p.z0 + 0.1, p.z1 + 0.1, 2.5, 2.68, roof);
-  part(siteG, p.x0 - 0.05, p.x1 + 0.05, p.z0 + 0.15, p.z1 + 0.05, 2.68, 2.78, green);
   // zwei Autos, Front zur Strasse
   const car = (cx, color) => {
     const body = mat(color, { roughness: 0.35, metalness: 0.3 }), z0 = p.z0 + 0.35;
@@ -894,7 +903,7 @@ for (const lg of levelGroups) {
 }
 const roadMid = P(1530, 400);
 const siteLabels = [
-  [[(site.parking.x0 + site.parking.x1) / 2, 3.2, (site.parking.z0 + site.parking.z1) / 2], '<b>Carport</b><span>2 Autos, beim Fussweg</span>'],
+  [[(site.parking.x0 + site.parking.x1) / 2, 3.2, (site.parking.z0 + site.parking.z1) / 2], '<b>Parkplätze</b><span>2 Autos, offen vor der Baulinie</span>'],
   [[9.05, 0.4, 2.6], '<b>Zugang</b><span>Hauseingang</span>', 1],
   [[12.0, 0.4, 16.4], '<b>Sitzplatz</b><span>Südwest</span>'],
   [[2.8, 1.0, 18.6], '<b>Hochbeete</b>', 1],
@@ -906,7 +915,9 @@ const siteLabels = [
 for (const [p, html, minor] of siteLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: !!minor });
 for (const [p, html] of neighbourLabels) addLabel(new THREE.Vector3(...p), html, 'site', { minor: true, neighbour: true });
 const bLabel = addLabel(new THREE.Vector3(9.4, ridgeY + 2.4, ROOF.zr), '', 'building');
-addLabel(new THREE.Vector3(buildArea[0].x + 2.5, 0.2, buildArea[0].z - 3.5), `<b>Baubereich</b><span>5.0 m Grenze · 6.0 m Strasse · 3.5 m Weg</span>`, 'site zone', { minor: true });
+addLabel(new THREE.Vector3(buildArea[0].x + 2.5, 0.2, buildArea[0].z - 3.5), `<b>Baubereich</b><span>5.0 m Grenze · Baulinie · 3.5 m Weg</span>`, 'site zone', { minor: true });
+{ const t = 10 / Math.hypot(baulinie[1].x - baulinie[0].x, baulinie[1].z - baulinie[0].z), bp = { x: baulinie[0].x + (baulinie[1].x - baulinie[0].x) * t, z: baulinie[0].z + (baulinie[1].z - baulinie[0].z) * t };
+  addLabel(new THREE.Vector3(bp.x, 0.3, bp.z), `<b>Verkehrsbaulinie</b><span>${ZONE.baulinie}, ca. ${ZONE.strasse.toFixed(1)} m ab Strassengrenze</span>`, 'site'); }
 addLabel(new THREE.Vector3(-2.5, 1.3, 3), '<b>N</b>', 'north');
 
 const dims = new THREE.Group(); scene.add(dims);
@@ -997,7 +1008,7 @@ const VIEWS = {
   dg: () => [[1.5 * far(), 23 * far(), 27 * far()], [9.4, Y_DG, 10.0]],
 };
 const levelText = (k) => ({
-  haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 8.80 x 6.55 m plus Anbau, Satteldach, Carport beim Fussweg`],
+  haus: ['Parzelle und Haus', `Parzelle B3568, ${parcelArea.toFixed(0)} m², EFH 8.80 x 6.55 m plus Anbau, Satteldach, Baulinie zur Strasse, offene Parkplätze`],
   ug: ['Untergeschoss', `Büro mit Lichtschacht Nord, Hobby / Gäste, Keller, Technik mit Sole-Wärmepumpe, Waschen · ${fmtM2(levelNet('ug'))} netto`],
   eg: [`Erdgeschoss · Variante ${egVar}`, egVar === 'A'
     ? `Entrée mit Garderobe, Gäste-WC, Reduit, L-Küche, Tisch für 8, Wohnzimmer zum Garten · ${fmtM2(levelNet('eg'))} netto, Raumhöhe 2.60 m`
@@ -1040,7 +1051,7 @@ async function tour() {
   setCaption('Bauland Winikerstrasse, Uster', "382 m², CHF 1'250'000, voll erschlossen");
   if (!await fly([40 * f, 46 * f, 52 * f], [9.5, 0, 8], 1600, tk)) return;
   if (!await fly([-24 * f, 44 * f, 46 * f], [9.5, 0, 8], 6500, tk)) return;
-  setCaption('Von der Winikerstrasse', 'Satteldach wie die Nachbarn, Carport im Süden beim Fussweg, Zugang zur Haustür');
+  setCaption('Von der Winikerstrasse', 'Satteldach wie die Nachbarn, Baulinie (blau) vor dem Haus, Parkplätze im Süden, Zugang zur Haustür');
   if (!await fly([9, 5, -15], [9.5, 3, 8], 3500, tk)) return;
   if (!await sleep(1500, tk)) return;
   setCaption('Garten im Südwesten', 'Sitzplatz vor Essküche und Wohnzimmer, Dachterrasse über dem Anbau, Erdsonde, Hochbeete');

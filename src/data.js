@@ -2,7 +2,9 @@
 // Quelle Parzelle: Homegate-Inserat 4003633099 (VZ VermögensZentrum, Stand 15.12.2026):
 // Grundstücksfläche 382 m², Kaufpreis CHF 1'250'000, voll erschlossen.
 // Form und Lage gemäss Katasterplan (Parzelle B3568) und Luftbildern aus dem Inserat. Nachbarhäuser geschätzt.
-// Abstände streng: Grundabstand 5.0 m (BZO Uster Art. 29, W2/40), Strassenabstand 6.0 m und Wegabstand 3.5 m (§ 265 PBG, ohne Baulinie).
+// Abstände gemäss Auskunft Stadt Uster (Baubewilligungen, 16.12.2026): Grundabstand 5.0 m (BZO Art. 29/45, W2/40),
+// zur Winikerstrasse gilt die Verkehrsbaulinie (RRB Nr. 2742/1922) statt eines Strassenabstands. Lage der Baulinie aus dem
+// ÖREB-Plan 1:500 der Stadt abgegriffen: parallel zur Strassengrenze, ca. 5.9 m in der Parzelle. Fussweg: Wegabstand 3.5 m (§ 265 PBG).
 // Koordinaten in Metern im Hausraster: x entlang der Strasse nach Süden, z in die Parzelle nach Westen.
 
 export const R = (x0, x1, z0, z1) => ({ x0, x1, z0, z1 });
@@ -33,8 +35,9 @@ export const PARCEL_POLY = [P(...PLAN.A), P(...PLAN.B), P(...PLAN.C), P(...PLAN.
 const xs = PARCEL_POLY.map((p) => p.x), zs = PARCEL_POLY.map((p) => p.z);
 export const PARCEL = R(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));   // Hüllrechteck
 
-// Baurecht (strenge Annahme): BZO Uster Art. 29 für W2/40 und § 265 PBG ohne Baulinien
-export const ZONE = { name: 'W2/40', az: 0.4, abstand: 5.0, strasse: 6.0, weg: 3.5 };
+// Baurecht: BZO Uster Art. 29 für W2/40 (von der Stadt bestätigt), Verkehrsbaulinie Winikerstrasse, § 265 PBG für den Fussweg.
+// strasse = Abstand der Baulinie von der Strassengrenze B-C (aus dem ÖREB-Plan, Genauigkeit ca. ±0.3 m)
+export const ZONE = { name: 'W2/40', az: 0.4, abstand: 5.0, strasse: 5.9, weg: 3.5, baulinie: 'RRB Nr. 2742/1922' };
 
 // Hauskörper: Haupthaus 8.80 x 6.55 m mit Satteldach (First parallel zur Strasse) und Anbau 5.00 x 1.85 m zum Garten
 // (2 Geschosse, Flachdach als Dachterrasse). Aussenwand 35 cm, Innenwände 15 cm.
@@ -218,9 +221,9 @@ export const DX = 0.05;
 
 // Umgebung (Terrain auf Kote 0), Hausraster
 export const site = {
-  parking: R(12.6, 17.4, 0.6, 5.6),      // Carport für 2 Autos im Süden beim Fussweg
+  parking: R(12.6, 17.4, 0.6, 5.6),      // 2 offene Parkplätze im Süden beim Fussweg (vor der Baulinie kein Carport, nur ausnahmsweise)
   path: R(8.55, 9.65, 0.2, 6.2),         // Zugang zur Haustür
-  drive: R(9.65, 12.6, 4.6, 5.6),        // Verbindung Carport - Eingang
+  drive: R(9.65, 12.6, 4.6, 5.6),        // Verbindung Parkplätze - Eingang
   terrace: [R(10.0, 13.8, 12.75, 16.0), R(5.0, 10.0, 14.6, 16.0)],   // Sitzplatz Südwest
   beet: R(1.2, 4.4, 17.0, 20.2),         // Hochbeete
   probe: { x: 3.0, z: 15.0 },            // Erdsonde
@@ -261,8 +264,9 @@ export const facts = {
       ['Preis pro m²', "ca. CHF 3'272"], ['Erschliessung', 'Wasser, Abwasser, Strom, Kommunikation'],
       ['Anbieter', 'VZ VermögensZentrum, 044 207 26 26'], ['Inserat', 'Homegate 4003633099, Ref. Bauland 10718016'],
     ] },
-    { titel: 'Baurecht (strenge Annahme)', zeilen: [
-      ['Zone', 'W2/40 angenommen'], ['Grundabstand', '5.0 m (BZO Uster Art. 29)'], ['Strassenabstand', '6.0 m (§ 265 PBG, ohne Baulinie)'],
+    { titel: 'Baurecht (Auskunft Stadt Uster, 16.12.2026)', zeilen: [
+      ['Zone', 'W2/40 (ÖREB-Kataster)'], ['Grundabstand', '5.0 m, bestätigt (BZO Art. 29 und 45)'], ['Mehrlängenzuschlag', '1/3 der Fassadenlänge über 12 m, höchstens 9.0 m'],
+      ['Winikerstrasse', 'Verkehrsbaulinie RRB 2742/1922, ca. 5.9 m in der Parzelle (aus ÖREB-Plan 1:500)'],
       ['Wegabstand Fussweg', '3.5 m (§ 265 PBG)'], ['Abstände im Modell', 'DISTS'],
       ['Ausnützung', 'AZ_USED'], ['Vollgeschosse', '2 plus 1 DG und 1 UG'], ['Höhen', 'HEIGHTS'], ['Dach', 'Satteldach 40°, Kniestock 0.90 m, Giebellukarne'],
     ] },
@@ -271,17 +275,19 @@ export const facts = {
       ['Eltern-Suite', 'ganzes DG: Schlafen, Ankleide, Bad, Galerie, Dachterrasse'], ['Kinder', '2 Zimmer plus Zimmer, Bad mit Wanne'],
       ['Nettofläche EG + OG + DG', 'NET_LIVING'], ['Untergeschoss', 'NET_UG'], ['Raumhöhen', 'EG 2.60 m, OG 2.50 m, UG 2.40 m'],
       ['Böden', 'Eiche Landhausdielen breit, Platten in Bädern, WC, Küchenzone und Reduit'], ['Heizung', 'Bodenheizung überall, Sole-WP mit Erdsonde, Kühlung im Sommer'],
-      ['PV', 'PV_INFO'], ['Gebäudevolumen', 'VOLUME'], ['Parkierung', 'Carport für 2 Autos im Süden'],
+      ['PV', 'PV_INFO'], ['Gebäudevolumen', 'VOLUME'], ['Parkierung', '2 offene Parkplätze im Süden, vor der Baulinie (Carport dort nur ausnahmsweise)'],
     ] },
     { titel: 'Kosten grob', zeilen: [
       ['Land', "CHF 1'250'000"], ['Gebäude BKP 2', 'COST_BKP2'], ['Erdsonde und Sole-WP', "Mehrkosten ca. CHF 20'000 bis 35'000"],
-      ['Umgebung, Carport', "ca. CHF 80'000 bis 120'000"], ['Nebenkosten, Gebühren', "ca. CHF 60'000 bis 100'000"], ['Reserve 5 bis 10 %', "ca. CHF 50'000 bis 100'000"],
+      ['Umgebung, Parkplätze', "ca. CHF 80'000 bis 120'000"], ['Nebenkosten, Gebühren', "ca. CHF 60'000 bis 100'000"], ['Reserve 5 bis 10 %', "ca. CHF 50'000 bis 100'000"],
       ['Erstellung total', 'COST_TOTAL'], ['Budget', "CHF 2'250'000 total"],
     ] },
     { titel: 'Offene Punkte', zeilen: [
-      ['Grundabstand W2/40', '4 oder 5 m: Bauamt Uster'], ['Baulinie Winikerstrasse', 'falls vorhanden, gilt diese statt 6 m'],
-      ['Näherbaurecht', 'mit Nachbarn möglich, falls nötig'], ['Erdsonde', 'Wärmenutzungsatlas Kanton Zürich prüfen'],
-      ['Carport', 'Abstand zu Strasse und Fussweg prüfen'], ['Höhen und Dachgeschoss', 'Gebäude- und Firsthöhe, Kniestock, Anrechenbarkeit DG'],
+      ['Baulinie Winikerstrasse', 'Lage aus dem Plan 1:500 abgegriffen; genaue Koordinaten beim Geometer oder Architekten'],
+      ['Fussweg', 'Wegabstand 3.5 m nur, wenn der Weg öffentlich ist und keine Baulinie hat; sonst 5.0 m'],
+      ['Näherbaurecht', 'mit Nachbarn möglich (§ 270 Abs. 3 PBG), würde das Baufeld vergrössern'], ['Erdsonde', 'Wärmenutzungsatlas Kanton Zürich prüfen'],
+      ['Carport', 'vor der Baulinie nur ausnahmsweise; hinter der Baulinie als besonderes Gebäude 3.5 m zur Grenze'],
+      ['BZO-Revision', 'festgesetzt 13.04.2026, Inkraftsetzung nicht vor Mitte 2027, laut Stadt ohne inhaltliche Änderungen'], ['Höhen und Dachgeschoss', 'Gebäude- und Firsthöhe, Kniestock, Anrechenbarkeit DG'],
       ['Baugrund', 'Gutachten, Grundwasser'],
     ] },
   ],
